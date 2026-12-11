@@ -47,9 +47,15 @@ ok(NS.P.Last(1000) == nil, "alliance ignores horde house")
 UnitFactionGroup = function() return "Horde" end
 
 -- a scan is newer and wins
+ok(CashPalDB.settings.autoScan == false, "new installs scan only when asked")
 fire("AUCTION_HOUSE_SHOW")
 T.RunTimers()
-ok(T.replicated, "auto scan started")
+ok(not T.replicated, "opening the AH alone does not scan")
+fire("AUCTION_HOUSE_CLOSED")
+CashPalDB.settings.autoScan = true
+fire("AUCTION_HOUSE_SHOW")
+T.RunTimers()
+ok(T.replicated, "auto scan started when switched on")
 T.rep = { { 1000, 1, 9000 }, { 1000, 2, 8000 }, { 1000, 5, 70000 } }
 fire("REPLICATE_ITEM_LIST_UPDATE"); T.RunTimers(); T.RunTimers()
 local p = NS.P.Last(1000)

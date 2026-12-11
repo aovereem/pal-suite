@@ -33,7 +33,7 @@ local ITEMS = {
 		"Reads every auction in one go for live prices (allowed once every 15 minutes, shared with CashPal). Needs the auction house open." },
 	{ "Scan when the AH opens", function() return OnOff(Set().autoScan) end,
 		function() Set().autoScan = not Set().autoScan end,
-		"Ask for a full scan when you open the auction house, if one is allowed. If CashPal already does this, its scan is used." },
+		"Ask for a full scan when you open the auction house, if one is allowed. Off by default: the scan makes the auction house sluggish for a few seconds, so it waits until you click Scan. If CashPal scans, its scan is used." },
 	{ "Open with the auction house", function() return OnOff(Set().openAtAH) end,
 		function() Set().openAtAH = not Set().openAtAH end, "Show the flip list whenever you open the auction house." },
 	{ "Add bought flips to NotePal", function()

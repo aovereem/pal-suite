@@ -4,7 +4,7 @@ local U, S = ns.U, ns.Scan
 
 local DEFAULTS = {
 	minSold = 5, minProfit = 2 * 10000, margin = 0.10, days = 0.25, budget = 0, cut = 0.05, minConf = 0.5,
-	skipFalling = true, openAtAH = true, autoScan = true, tooltip = true, minimapHide = false, sort = "profit",
+	skipFalling = true, openAtAH = true, autoScan = false, tooltip = true, minimapHide = false, sort = "profit",
 	toNotePal = true, share = true, page = "flips", moversSort = "d7", moversDesc = true, moversRaid = false, gearMinSold = 3, gearSort = "profit",
 }
 local KINDS = { consumables = true, tradegoods = true, recipes = true, gear = false, other = false }

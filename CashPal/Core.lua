@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 local U, P = ns.U, ns.P
 
-local DEFAULTS = { autoScan = true, showMats = true, minimapHide = false, markCount = 3, shareGuild = true }
+local DEFAULTS = { autoScan = false, showMats = true, minimapHide = false, markCount = 3, shareGuild = true }
 
 local handlers = {}
 local frame = CreateFrame("Frame")

@@ -34,7 +34,7 @@ local ITEMS = {
 		"Reads every auction in one go (allowed once every 15 minutes). Needs the auction house open." },
 	{ "Scan when the AH opens", function() return OnOff(S().autoScan) end,
 		function() S().autoScan = not S().autoScan end,
-		"Start a scan by itself when you open the auction house, if one is allowed." },
+		"Start a scan by itself when you open the auction house, if one is allowed. Off by default: the scan makes the auction house sluggish for a few seconds, so it waits until you click Scan." },
 	{ "Reload to load new prices", nil, function()
 		if C_UI and C_UI.Reload then C_UI.Reload() else ReloadUI() end
 	end, "Reloads the interface (a short loading screen) so prices the updater on your PC saved while you played show up." },

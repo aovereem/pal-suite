@@ -44,7 +44,7 @@ To update, copy the new folders over the old ones. Your settings are kept: they 
 
 CashPal and ResellPal need prices. They get them three ways, newest wins:
 
-1. **Your own scan.** Open the auction house and CashPal reads every auction in one go (the game allows this once every 15 minutes).
+1. **Your own scan.** At the auction house, click **Scan** in CashPal's or ResellPal's menu to read every auction in one go (the game allows this once every 15 minutes). The scan makes the auction house sluggish for a few seconds, so it only runs when you ask. Turn on **Scan when the AH opens** in settings if you'd rather it ran by itself.
 2. **Your guild.** Guildies running CashPal swap the prices they've seen, so you stay up to date without scanning. Hold **Shift** on an item to see where its price came from (your scan, a guildie by name, or the hourly update) and how old it is.
 3. **The hourly update (optional, advanced).** A separate program on a PC can download the whole auction house every hour from Blizzard's API. It needs your own Blizzard developer keys and isn't part of this download. You don't need it: guild sharing and your own scans cover it.
 
