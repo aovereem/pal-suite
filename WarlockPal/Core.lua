@@ -87,10 +87,10 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 end)
 
 -- When the game blocks something this addon did, say exactly what in chat
--- (the game's own box doesn't, and there's no BugSack here).
+-- (the game's own box doesn't).
 local function Blocked(_, addon, what)
 	if addon == ADDON then
-		ns:Print(("the game blocked %s%s - please send a screenshot of this line"):format(tostring(what),
+		ns:Print(("the game blocked %s%s"):format(tostring(what),
 			InCombatLockdown() and " (in combat)" or ""))
 	end
 end

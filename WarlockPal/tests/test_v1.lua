@@ -1,4 +1,4 @@
--- DoesItDie v1.0 ideas: Wrack, Curse of the Elements, talents, idle, channel chaining.
+-- Wrack, Curse of the Elements, talents, idle, channel chaining.
 local addon = {}
 TALENTS = { { "Soul Siphon", 2 }, { "Shadow and Flame", 5 }, { "Improved Corruption", 5 } }
 function GetNumTalentTabs() return 1 end

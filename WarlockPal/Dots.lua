@@ -942,8 +942,7 @@ end
 ---------------------------------------------------------------------------
 -- Damage modifiers: things that make your DoTs hit harder for a while.
 -- Learned tick sizes stay the plain tick; these multiply on top, tick by
--- tick, for the ticks that land while they last. (Ideas from DoesItDie's
--- notes on Forever's warlock; our own code. Unverified in game.)
+-- tick, for the ticks that land while they last. (Unverified in game.)
 --  * Curse of the Elements on the mob: more Magic damage taken (8% at the
 --    rank seen in game; read from the tooltip). One curse per warlock per
 --    mob, so any other curse of yours there ends it.

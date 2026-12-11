@@ -76,7 +76,7 @@ local ITEMS = {
 }
 
 local menu = ns.Kit.Menu({ name = "QuestPalMenu", title = "QuestPal settings", width = 300, items = ITEMS,
-	footer = "Quest data: QuestieDB (Forever)" })
+	footer = "Quest data for WoW Forever" })
 function M.ToggleMenu(anchor) menu:Toggle(anchor) end
 M.Refresh = menu.Refresh
 

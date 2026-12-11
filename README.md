@@ -67,4 +67,8 @@ Install **ErrorPal** (the `!ErrorPal` folder; the `!` makes it load first so it 
 
 ## Credits
 
-Quest and NPC data comes from [Questie](https://github.com/Questie/Questie)'s database. Drop data comes from [CMaNGOS](https://github.com/cmangos) loot tables and WoW Forever logs.
+Data licenses (the code itself is our own):
+- Quest and NPC data: built from the [Questie](https://github.com/Questie/Questie) database (GPL-3.0).
+- Loot chances, creature spells, herb and ore spawns: [CMaNGOS](https://github.com/cmangos) classic-db (GPL-3.0).
+- Item names and zones for drops: [pfQuest](https://github.com/shagu/pfQuest) (MIT).
+- Forever-only drops and casts: Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.

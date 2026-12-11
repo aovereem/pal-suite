@@ -1,5 +1,5 @@
 -- Quest names for the List search: id = { name, level, min level, race mask, class mask }.
--- Made from QuestPal's QuestieDB export (Forever, 2026-12-05); repeatable quests left out.
+-- Made from QuestPal's quest data (Forever, 2026-12-05); repeatable quests left out.
 local _, ns = ...
 ns.QuestNames = {
 [2]={"Sharptalon's Claw",30,20,8589934770,0},

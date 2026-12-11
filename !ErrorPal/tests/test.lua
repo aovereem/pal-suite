@@ -15,7 +15,7 @@ check(CHAT and CHAT:find("Click the red bug", 1, true), "chat says how to report
 check(not (CHAT or ""):find("reload", 1, true), "chat no longer asks for a reload")
 local r = ErrorPal_Report()
 check(r:find("Pals: BagPal 2.2.2, CashPal 1.5.1", 1, true), "report lists Pal versions only")
-check(not r:find("Leatrix", 1, true), "other addons left out of versions")
+check(not r:find("OtherAddon", 1, true), "other addons left out of versions")
 check(r:find("#1 BagPal", 1, true) and r:find("#2 CashPal", 1, true), "newest error first")
 check(r:find("CashPal/Tooltip.lua:12", 1, true) and not r:find("ErrorPal.lua:5", 1, true), "stack kept, ErrorPal's own lines dropped")
 check(not r:find("Tester", 1, true) and not r:find("Realm", 1, true), "no character or realm in the report")

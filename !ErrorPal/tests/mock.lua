@@ -35,7 +35,7 @@ function GetRealmName() return "Realm" end
 function InCombatLockdown() return false end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 date = os.date
-ADDONS = { { "CashPal", "1.5.1" }, { "BagPal", "2.2.2" }, { "Leatrix_Plus", "1" } }
+ADDONS = { { "CashPal", "1.5.1" }, { "BagPal", "2.2.2" }, { "OtherAddon", "1" } }
 C_AddOns = {
 	GetNumAddOns = function() return #ADDONS end,
 	GetAddOnInfo = function(i) return ADDONS[i][1], "", "", true, nil end,

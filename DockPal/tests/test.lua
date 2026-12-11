@@ -4,7 +4,7 @@ local function ok(c, msg) if c then out("ok  " .. msg) else fails = fails + 1; o
 -- buttons other addons make before login
 local bag = CreateFrame("Button", "BagPalMinimapButton", Minimap); bag:SetPoint("CENTER", Minimap, "CENTER", 10, 20)
 local stats = CreateFrame("Button", "StatsPalMinimapButton", Minimap); stats:SetPoint("CENTER", Minimap, "CENTER", -5, 5)
-local lib = CreateFrame("Button", "LibDBIcon10_Spoken", Minimap)
+local lib = CreateFrame("Button", "LibDBIcon10_OtherAddon", Minimap)
 local zoom = CreateFrame("Button", "MinimapZoomIn", Minimap)
 
 fire("ADDON_LOADED", "DockPal")
@@ -39,7 +39,7 @@ ok(bag._drag, "dragging back on")
 ok(DockPalDB.docked.BagPalMinimapButton == false, "choice saved")
 
 -- dock an other-addon button
-DockPal.SetDocked("LibDBIcon10_Spoken", true)
+DockPal.SetDocked("LibDBIcon10_OtherAddon", true)
 ok(lib:GetParent() == flyout, "other addon's button docked when ticked")
 
 -- combat: changes wait
@@ -51,7 +51,7 @@ fire("PLAYER_REGEN_ENABLED")
 ok(stats:GetParent() == Minimap, "moved after combat")
 
 -- reload keeps choices
-ok(DockPalDB.docked.StatsPalMinimapButton == false and DockPalDB.docked.LibDBIcon10_Spoken == true, "saved choices")
+ok(DockPalDB.docked.StatsPalMinimapButton == false and DockPalDB.docked.LibDBIcon10_OtherAddon == true, "saved choices")
 ok(DockPalButton:GetAttribute("_onclick"):find("GetFrameRef", 1, true) ~= nil, "secure toggle snippet set")
 
 out(fails == 0 and "ALL PASS" or (fails .. " FAILED"))

@@ -1,5 +1,5 @@
 -- DropPal enemy window contents: with a creature targeted, what it casts, what it's immune to and what it drops.
--- Data: Enemies.lua (CMaNGOS classic-db + EG Link Forever logs, built by tools/build_enemies.py), plus spells you've
+-- Data: Enemies.lua (built by tools/build_enemies.py), plus spells you've
 -- seen it cast yourself (learned live from UNIT_SPELLCAST_* on your target and nameplates, saved per creature in DropPalDB.seen).
 -- The game gives addons no spell list or loot table for a creature, so everything here comes from that data.
 local _, ns = ...
@@ -471,7 +471,7 @@ function E.Paint(p, target)
 			if s.you then
 				row.right:SetText(GREEN .. "you saw it|r"); row.note = "You saw this creature cast it."
 			elseif s.forever then
-				row.right:SetText(GREEN .. "seen on Forever|r"); row.note = "Players saw this creature cast it on Forever (EG Link logs)."
+				row.right:SetText(GREEN .. "seen on Forever|r"); row.note = "Players saw this creature cast it on Forever."
 			else
 				row.right:SetText(""); row.note = "From the classic creature database; Forever may differ."
 			end
@@ -503,7 +503,7 @@ function E.Paint(p, target)
 		row.right:SetText((it.quest and (GREY .. "quest  |r") or "") .. E.Pct(it.pct))
 		if it.kills then
 			forever = forever + 1
-			row.note = ("Chance from %d kills on Forever (EG Link logs)."):format(it.kills)
+			row.note = ("Chance from %d kills on Forever."):format(it.kills)
 		else
 			row.note = it.quest and "Only drops while you're on the quest that needs it." or "Chance from the classic loot tables."
 		end

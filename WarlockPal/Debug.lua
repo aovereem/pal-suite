@@ -1,6 +1,6 @@
 -- Debug page: what the game lets addons see right now, plus a short log of
--- recent happenings. Meant for a screenshot when something doesn't work
--- (dungeons and combat hide different things on WoW Forever).
+-- recent happenings, for when something doesn't work (dungeons and combat
+-- hide different things on WoW Forever).
 local _, ns = ...
 local C = ns.C
 
@@ -142,7 +142,7 @@ end
 ns.Shell:AddPage({
 	key = "debug", label = "Troubleshooting", order = 99,
 	desc = "What the game lets addons see right now. When something isn't working (a dungeon, a fight), open this page "
-		.. "there and take a screenshot (Print Screen) - it shows what's hidden.",
+		.. "there: it shows what the game is hiding.",
 	build = function(f, ui)
 		local text = ui.Note(f, "", 8, -60, 470)
 		local acc = 1

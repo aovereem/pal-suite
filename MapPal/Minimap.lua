@@ -101,7 +101,7 @@ for _, it in ipairs({
 for _, it in ipairs(ITEMS) do if it[1] and not it[3] then it[3] = function() end end end
 
 local function Footer()
-	return "Drop pins: Alt+click the world map, or use its Add pin button. Click any icon on the map to head there. NPC data from Questie's database, " .. (ns.BUILT or "?") .. "."
+	return "Drop pins: Alt+click the world map, or use its Add pin button. Click any icon on the map to head there. NPC data: " .. (ns.BUILT or "?") .. "."
 end
 
 local menu = ns.Kit.Menu({ name = "MapPalMenu", title = "MapPal settings", width = 250, items = ITEMS, footer = Footer,

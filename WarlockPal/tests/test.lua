@@ -92,7 +92,7 @@ SlashCmdList.WARLOCKPAL("weight crit 5")
 SlashCmdList.WARLOCKPAL("profile aff")
 SlashCmdList.WARLOCKPAL("test")
 SlashCmdList.WARLOCKPAL("")
--- level 31 Affliction: the screenshot's wands and off-hand
+-- level 31 Affliction: wands and off-hand
 LEVEL = 31
 SlashCmdList.WARLOCKPAL("weight reset")
 W:Changed()

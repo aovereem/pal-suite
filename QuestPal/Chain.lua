@@ -13,7 +13,7 @@ local prev = {}      -- questID -> { earlier quest IDs }
 local inLog = {}     -- questID -> true
 local cache = {}     -- questID -> parsed record
 
--- The record for a quest, or nil when QuestieDB doesn't know it.
+-- The record for a quest, or nil when the quest data doesn't know it.
 function C.Get(id)
 	if not id then return nil end
 	local q = cache[id]
