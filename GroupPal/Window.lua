@@ -1,0 +1,187 @@
+-- The GroupPal window: Party, Prep and Loot tabs along the bottom.
+local _, ns = ...
+local W = {}
+ns.Window = W
+local D = ns.Data
+local P = ns.Party
+
+local GREY = "|cff9d9d9d"
+local STATE_ICON = {
+	ok = "Interface\\RaidFrame\\ReadyCheck-Ready",
+	warn = "Interface\\RaidFrame\\ReadyCheck-NotReady",
+	info = "Interface\\RaidFrame\\ReadyCheck-Waiting",
+}
+local ROWS, ROW_H = 22, 17
+
+local win
+local tab = "party"
+
+local function Row(i)
+	local r = win.rows[i]
+	if r then return r end
+	r = CreateFrame("Button", nil, win)
+	r:SetSize(380, ROW_H)
+	r:SetPoint("TOPLEFT", 18, -64 - (i - 1) * ROW_H)
+	r:RegisterForClicks("LeftButtonUp")
+	local hl = r:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 0.82, 0, 0.12)
+	r.hl = hl
+	r.left = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.left:SetPoint("LEFT", 4, 0)
+	r.left:SetJustifyH("LEFT")
+	r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.right:SetPoint("RIGHT", -4, 0)
+	r.right:SetJustifyH("RIGHT")
+	r:SetScript("OnClick", function(self) if self.onClick then ns.U.Guard("the window", self.onClick); W.Refresh() end end)
+	r:SetScript("OnEnter", function(self)
+		if self.link then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
+			GameTooltip:Show()
+		elseif self.tip then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText(self.tipTitle or "", 1, 1, 1)
+			GameTooltip:AddLine(self.tip, nil, nil, nil, true)
+			GameTooltip:Show()
+		end
+	end)
+	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	win.rows[i] = r
+	return r
+end
+
+-- lines: { left, right, onClick, tip, tipTitle, link }
+local function Show(lines, summary)
+	win.summary:SetText(summary or "")
+	for i = 1, ROWS do
+		local l = lines[i]
+		local r = Row(i)
+		if l then
+			r.left:SetText(l[1] or "")
+			r.right:SetText(l[2] or "")
+			r.onClick, r.tip, r.tipTitle, r.link = l[3], l[4], l[5], l[6]
+			r:Show()
+		else
+			r:Hide()
+		end
+	end
+end
+
+function W.PartyLines()
+	local g = P.Read()
+	local lines = {}
+	for _, m in ipairs(g.members) do
+		local role = m.role and P.ROLE_TEXT[m.role] or (GREY .. "role?|r")
+		local status = m.offline and "|cffff7070offline|r" or m.dead and "|cffff7070dead|r" or m.far and (GREY .. "far away|r") or ""
+		local who = D.ClassText(m.name, m.class) .. GREY .. "  " .. tostring(m.level or "?") .. "|r"
+		local name = m.name
+		lines[#lines + 1] = { role .. "   " .. who, status,
+			(not m.roleFromGame) and function() P.CycleRole(name) end or nil,
+			m.roleFromGame and "Role set by the game's role check." or "Click to set the role: Tank, Healer, Damage, none. GroupPal remembers it for this player.",
+			m.name }
+		local buffs
+		if not m.buffs then buffs = GREY .. "      buffs hidden|r"
+		elseif #m.missing > 0 then buffs = "      |cffffd100Missing:|r " .. table.concat(m.missing, ", ")
+		else buffs = GREY .. "      has every group buff|r" end
+		lines[#lines + 1] = { buffs }
+	end
+	local c = g.counts
+	local need = {}
+	if #g.members >= 3 then
+		if c.TANK == 0 then need[#need + 1] = "tank" end
+		if c.HEALER == 0 then need[#need + 1] = "healer" end
+	end
+	if g.warlock then
+		lines[#lines + 1] = { "" }
+		lines[#lines + 1] = { g.soulstone and ("|cff55ff55Soulstone on|r " .. g.soulstone) or "|cffffd100No Soulstone on anyone|r",
+			nil, nil, "A warlock is in the group. Soulstone the healer before the first pull.", "Soulstone" }
+	end
+	local summary
+	if #g.members <= 1 then summary = "You're not in a group. Join one to see your party here."
+	else
+		summary = ("%d tank, %d healer, %d damage"):format(c.TANK, c.HEALER, c.DAMAGER)
+		if #need > 0 then summary = summary .. "  |cffffd100(no " .. table.concat(need, " or ") .. " set)|r" end
+	end
+	return lines, summary
+end
+
+function W.PrepLines()
+	local lines, warns = {}, 0
+	for _, c in ipairs(ns.Prep.Checks()) do
+		if c.state == "warn" then warns = warns + 1 end
+		lines[#lines + 1] = { ns.Kit.Tex(STATE_ICON[c.state], 14) .. " " .. c.text, nil, nil, c.tip, c.text }
+	end
+	local summary = warns == 0 and "|cff55ff55Ready for a dungeon.|r" or ("|cffffd100%d thing%s to sort before you pull.|r"):format(warns, warns == 1 and "" or "s")
+	return lines, summary
+end
+
+function W.LootLines()
+	local lines = {}
+	for _, h in ipairs(ns.db.history) do
+		if #lines >= ROWS then break end
+		local ago = ns.U.Ago(time() - (h.t or time()))
+		lines[#lines + 1] = { ns.Kit.ItemText(nil, h.name, h.quality, h.icon) .. "  " .. (h.advice or ""), GREY .. ago .. "|r",
+			nil, nil, nil, h.link }
+	end
+	local summary = #lines == 0 and "No loot rolls yet. When a roll starts in a group, advice shows up here and in a small panel."
+		or "Recent rolls and the advice given. Hover an item for its tooltip."
+	return lines, summary
+end
+
+local PAINT = { party = W.PartyLines, prep = W.PrepLines, loot = W.LootLines }
+
+function W.Refresh()
+	if not (win and win:IsShown()) then return end
+	local lines, summary = PAINT[tab]()
+	Show(lines, summary)
+	win:SelectTab(tab)
+end
+
+local function Build()
+	win = ns.Kit.Window({ name = "GroupPalFrame", title = "GroupPal", width = 420, height = 470,
+		pos = function() return ns.db end,
+		tabs = { { "party", "Party" }, { "prep", "Prep" }, { "loot", "Loot" } },
+		onTab = function(k) tab = k; ns.db.tab = k; W.Refresh() end })
+	win.rows = {}
+	win.summary = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	win.summary:SetPoint("TOPLEFT", 22, -36)
+	win.summary:SetWidth(376)
+	win.summary:SetJustifyH("LEFT")
+	win:SetScript("OnShow", function() W.Refresh() end)
+	win:Hide()
+end
+
+function W.Open(which)
+	if not win then Build() end
+	tab = which or ns.db.tab or "party"
+	win:Show()
+	W.Refresh()
+end
+
+function W.Toggle()
+	if win and win:IsShown() then win:Hide() else W.Open() end
+end
+
+local queued
+function W.RefreshSoon()
+	if queued or not (win and win:IsShown()) then return end
+	queued = true
+	C_Timer.After(0.5, function() queued = nil; W.Refresh() end)
+end
+
+function W.Init()
+	local ev = CreateFrame("Frame")
+	for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "UNIT_CONNECTION", "UNIT_AURA",
+		"BAG_UPDATE_DELAYED", "UPDATE_INVENTORY_DURABILITY", "QUEST_LOG_UPDATE", "PLAYER_ENTERING_WORLD" }) do
+		pcall(ev.RegisterEvent, ev, e)
+	end
+	ev:SetScript("OnEvent", function(_, event)
+		if event == "PLAYER_ENTERING_WORLD" then
+			C_Timer.After(3, function()
+				if ns.Prep.CurrentDungeon() then ns.U.Guard("the prep check", ns.Prep.Announce) end
+			end)
+		end
+		W.RefreshSoon()
+	end)
+end

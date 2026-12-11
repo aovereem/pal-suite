@@ -1,0 +1,27 @@
+-- Startup.
+local ADDON, ns = ...
+local U = ns.U
+
+local DEFAULTS = { rollHelp = true, minQuality = 2, prepChat = true, repairAt = 50, bagsAt = 8, minimapHide = false }
+
+local frame = CreateFrame("Frame")
+frame:RegisterEvent("ADDON_LOADED")
+frame:SetScript("OnEvent", function(_, event, name)
+	if event ~= "ADDON_LOADED" or name ~= ADDON then return end
+	GroupPalDB = GroupPalDB or {}
+	local db = GroupPalDB
+	db.settings = db.settings or {}
+	db.roles = db.roles or {}
+	db.history = db.history or {}
+	for k, v in pairs(DEFAULTS) do
+		if db.settings[k] == nil then db.settings[k] = v end
+	end
+	ns.db = db
+	U.Guard("adding the minimap button", ns.Minimap.Init)
+	U.Guard("setting up roll help", ns.Loot.Init)
+	U.Guard("setting up the window", ns.Window.Init)
+	U.Guard("adding the options page", ns.Minimap.OptionsPage)
+end)
+
+SLASH_GROUPPAL1 = "/grouppal"
+SlashCmdList.GROUPPAL = function() ns.Window.Toggle() end

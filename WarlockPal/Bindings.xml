@@ -1,0 +1,14 @@
+<Bindings>
+	<Binding name="CLICK WarlockPalCast_fear:LeftButton" header="WARLOCKPAL" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalCast_banish:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalCast_seduce:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalCast_coil:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalDot_corruption:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalDot_agony:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalDot_siphon:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalDot_immolate:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalDot_doom:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalSummon:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalSummon:RightButton" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalSacrifice:Keybind" category="ADDONS"/>
+</Bindings>

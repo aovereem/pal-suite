@@ -1,0 +1,17 @@
+## Interface: 16001
+## Title: NotePal
+## Notes: Notes, an on-screen to-do list that reads crafts, items, reputation and place reminders, a tick-off list that can track quests and items, a quick timer, and tips for your level. Click the minimap button to open it; right-click it for settings. Works alone; CashPal adds price tracking, CraftPal adds guild recipes.
+## Version: 1.8.1
+## OptionalDeps: CashPal, CraftPal
+## IconTexture: Interface\Icons\INV_Misc_Note_01
+## SavedVariables: NotePalDB
+## AddonCompartmentFunc: NotePal_OnAddonCompartmentClick
+
+PalKit.lua
+Data.lua
+Quests.lua
+Track.lua
+Smart.lua
+Board.lua
+API.lua
+NotePal.lua

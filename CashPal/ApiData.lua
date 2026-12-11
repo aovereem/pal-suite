@@ -1,0 +1,1 @@
+-- Written by the auction fetcher (fetch.mjs). Empty until it runs.

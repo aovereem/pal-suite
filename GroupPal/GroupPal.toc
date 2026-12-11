@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: GroupPal
+## Notes: Help for groups and dungeons: your party's roles and missing buffs, a ready check for yourself before a dungeon (repairs, bag space, reagents, quests there), and advice on every loot roll. Works alone; CashPal adds auction prices to loot rolls.
+## Version: 0.1.0
+## OptionalDeps: CashPal
+## IconTexture: Interface\Icons\Ability_Warrior_BattleShout
+## SavedVariables: GroupPalDB
+## AddonCompartmentFunc: GroupPal_OnAddonCompartmentClick
+
+Util.lua
+PalKit.lua
+Data.lua
+Party.lua
+Prep.lua
+Loot.lua
+Window.lua
+Minimap.lua
+Core.lua

@@ -1,0 +1,49 @@
+-- Startup.
+local ADDON, ns = ...
+local U = ns.U
+
+local DEFAULTS = {
+	routeMode = "auto", detour = 1.5, clearOnArrive = true, followWaypoint = true, routeNewPin = true, arriveYards = 10,
+	minimapRoute = true, minimapPins = true, showHud = true,
+	learnRoads = true, useGround = true, avoidDanger = true, useFlights = true, useHearth = true, shareRoads = true, layersOn = true, showPins = true, showRoads = false,
+	minimapHide = false, pinScale = 1,
+}
+
+function ns.Redraw()
+	if ns.WorldMap and ns.WorldMap.Redraw then U.Guard("drawing on the world map", ns.WorldMap.Redraw) end
+	if ns.Minimap and ns.Minimap.Refresh then ns.Minimap.Refresh() end
+end
+
+local frame = CreateFrame("Frame")
+frame:RegisterEvent("ADDON_LOADED")
+frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("USER_WAYPOINT_UPDATED")
+frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+frame:SetScript("OnEvent", function(_, event, name)
+	if event == "ADDON_LOADED" then
+		if name == ADDON then
+			MapPalDB = MapPalDB or {}
+			local db = MapPalDB
+			db.settings = db.settings or {}
+			for k, v in pairs(DEFAULTS) do
+				if db.settings[k] == nil then db.settings[k] = v end
+			end
+			db.pins = db.pins or {}
+			db.layers = db.layers or {}
+			ns.db = db
+			ns.Roads.Init(db)
+			U.Guard("adding the minimap button", ns.Minimap.Init)
+			U.Guard("adding the options page", ns.Minimap.OptionsPage)
+			U.Guard("setting up the minimap route", ns.MiniPins.Init)
+			U.Guard("setting up travel", ns.Travel.Init)
+			U.Guard("setting up road sharing", ns.Share.Init)
+		end
+		if ns.db and WorldMapFrame then U.Guard("setting up the world map", ns.WorldMap.Init) end
+	elseif event == "PLAYER_LOGIN" then
+		if WorldMapFrame then U.Guard("setting up the world map", ns.WorldMap.Init) end
+	elseif event == "USER_WAYPOINT_UPDATED" then
+		if ns.db then U.Guard("following the map pin", ns.Pins.FromUserWaypoint) end
+	elseif event == "PLAYER_ENTERING_WORLD" then
+		ns.Roads.Break() -- a loading screen is never a trail
+	end
+end)

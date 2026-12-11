@@ -1,0 +1,30 @@
+## Interface: 16001
+## Title: MapPal
+## Notes: Put your own pins on the world map and follow a route to them on the minimap (straight there, or along roads MapPal learns as you ride). World map icons for flight masters, inns, vendors, trainers, quest givers and more. Works alone; QuestPal adds quest givers and the turn-in trip.
+## Version: 1.4.0
+## OptionalDeps: QuestPal
+## IconTexture: Interface\Icons\INV_Misc_Map_01
+## SavedVariables: MapPalDB
+## AddonCompartmentFunc: MapPal_OnAddonCompartmentClick
+
+Util.lua
+PalKit.lua
+Data.lua
+Geo.lua
+Roads.lua
+NavKalimdor.lua
+NavEasternKingdoms.lua
+Nav.lua
+Danger.lua
+Gather.lua
+Pins.lua
+Layers.lua
+Travel.lua
+Trip.lua
+GatherRun.lua
+Share.lua
+WorldMap.lua
+Editor.lua
+MinimapPins.lua
+Minimap.lua
+Core.lua

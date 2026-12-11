@@ -1,0 +1,7 @@
+{
+  "name": "warlockpal-tests",
+  "private": true,
+  "description": "Runs WarlockPal against a mocked WoW API (not loaded by the game).",
+  "scripts": { "test": "node run.js" },
+  "dependencies": { "fengari": "^0.1.4" }
+}

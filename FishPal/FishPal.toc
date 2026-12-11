@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: FishPal
+## Notes: One-key fishing on your Interact key: cast, reel in, and recast when the bobber lands out of reach.
+## Version: 0.9.1
+## IconTexture: Interface\Icons\Trade_Fishing
+## SavedVariables: FishPalDB
+## AddonCompartmentFunc: FishPal_OnAddonCompartmentClick
+
+Util.lua
+PalKit.lua
+Fishing.lua
+Finder.lua
+Beam.lua
+UI.lua
+Minimap.lua
+Core.lua

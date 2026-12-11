@@ -1,0 +1,287 @@
+-- Out-of-combat reminders: a row of buttons that appears only when something
+-- is missing (Demon Armor, a Healthstone, a Soulstone, Soul Shards, your
+-- weapon stone), or about to run out (db.before seconds ahead, with the
+-- time left on the button). Click a button to fix it. Hidden in combat.
+local _, ns = ...
+local C = ns.C
+local M = ns:NewModule("Reminders", "reminders")
+
+local SIZE = 36
+local function Sz() return (ns.Dock and ns.Dock:Btn("reminders")) or SIZE end
+local function Step() return Sz() + 30 end -- room per button, so the labels don't run together
+local SOULSTONE_TIME = 30 * 60
+
+local function db() return ns.db.reminders end
+
+-- Seconds of warning before something runs out (0 = only once it's gone).
+local function Before() return db().before or 0 end
+
+local function Left(sec) return ns:FormatTime(math.max(0, sec)) .. " left" end
+
+-- The temporary enchant on your main-hand weapon (Firestone / Spellstone on
+-- Forever): has, seconds left. Forever's old global GetWeaponEnchantInfo
+-- answers false (per Warlock Kit's notes), so C_Item's is tried first.
+function M.WeaponEnchant()
+	if C_Item and C_Item.GetWeaponEnchantInfo then
+		local slot = Enum and Enum.WeaponSlot and Enum.WeaponSlot.MainHand or 0
+		local ok, list = pcall(C_Item.GetWeaponEnchantInfo, slot)
+		if ok and type(list) == "table" and not C.IsSecret(list) then
+			for _, e in ipairs(list) do
+				if type(e) == "table" and e.hasEnchant and not C.IsSecret(e.hasEnchant, e.timeLeft) then
+					return true, type(e.timeLeft) == "number" and e.timeLeft > 0 and e.timeLeft / 1000 or nil
+				end
+			end
+			return false
+		end
+	end
+	if GetWeaponEnchantInfo then
+		local ok, has, ms = pcall(GetWeaponEnchantInfo)
+		if ok and has and not C.IsSecret(has, ms) then return true, type(ms) == "number" and ms / 1000 or nil end
+		if ok then return false end
+	end
+	return nil -- can't tell
+end
+
+local holder, buttons = nil, {}
+
+-- Each check returns nil (fine) or { spell = to cast, text = why }.
+local CHECKS = {
+	{
+		key = "armor", label = "Demon Armor / Demon Skin missing",
+		check = function()
+			local spell = C.KnownByName(C.SpellName(706) or "Demon Armor") and (C.SpellName(706) or "Demon Armor")
+				or (C.KnownByName(C.SpellName(687) or "Demon Skin") and (C.SpellName(687) or "Demon Skin"))
+			if not spell then return end
+			local has, hidden, expires = false, false, nil
+			C.ForEachAura("player", "HELPFUL", function(a)
+				if a.hidden then hidden = true return true end
+				if a.name == spell then has = true; expires = a.expires return true end
+			end)
+			if hidden then return end
+			if has then
+				if type(expires) ~= "number" or expires <= 0 then return end
+				local left = expires - GetTime()
+				if left > Before() then return end
+				return { spell = spell, text = spell .. ": " .. Left(left), soon = true }
+			end
+			return { spell = spell, text = spell .. " is off" }
+		end,
+	},
+	{
+		key = "healthstone", label = "No Healthstone in your bags",
+		check = function(bags)
+			local spell = ns:BookSpell(C.SpellName(6201) or "Create Healthstone")
+			if not spell or bags.healthstone then return end
+			return { spell = spell, text = "No Healthstone" }
+		end,
+	},
+	{
+		key = "soulstone", label = "Soulstone ran out (the one you put on someone)",
+		check = function(bags)
+			local at = db().soulstoneAt
+			if not at then return end
+			local left = SOULSTONE_TIME - (time() - at)
+			local soon = left > 0
+			if soon and left > Before() then return end
+			if bags.soulstone then
+				return { item = bags.soulstone, soon = soon,
+					text = soon and ("Soulstone: " .. Left(left)) or "Soulstone ran out - use one" }
+			end
+			local spell = ns:BookSpell(C.SpellName(693) or "Create Soulstone")
+			if spell then return { spell = spell, soon = soon, text = soon and ("Soulstone: " .. Left(left)) or "Soulstone ran out" } end
+		end,
+	},
+	{
+		key = "soulstoneBag", label = "No Soulstone in your bags", off = true,
+		check = function(bags)
+			if bags.soulstone then return end
+			local spell = ns:BookSpell(C.SpellName(693) or "Create Soulstone")
+			if spell then return { spell = spell, text = "No Soulstone" } end
+		end,
+	},
+	{
+		key = "weapon", label = "Weapon stone (Firestone / Spellstone) missing or running out",
+		check = function(bags)
+			local has, left = M.WeaponEnchant()
+			if has == nil then return end
+			if has and (not left or left > Before()) then return end
+			local stone = bags.firestone or bags.spellstone
+			local spell = not stone and (ns:BookSpell(C.SpellName(6366) or "Create Firestone")
+				or ns:BookSpell(C.SpellName(2362) or "Create Spellstone"))
+			-- missing and nothing to put on: only remind if you use stones at all
+			if not has and not stone and not db().weaponSeen then return end
+			if not (stone or spell) then return end
+			local text = has and ("Weapon stone: " .. Left(left)) or "No weapon stone"
+			if stone then return { item = stone, text = text, soon = has, icon = "Interface\\Icons\\INV_Misc_Gem_Bloodstone_02" } end
+			return { spell = spell, text = text, soon = has }
+		end,
+	},
+	{
+		key = "shards", label = "Low on Soul Shards (Soul Shards tool sets the number)",
+		check = function()
+			local S = ns.Shards
+			if not (S and S.loaded) then return end
+			local low = ns.db.shards.low or 0
+			if S.count >= low then return end
+			local drain = C.SpellName(1120) or "Drain Soul"
+			return { spell = C.KnownByName(drain) and drain or nil, icon = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02",
+				text = ("Only %d Soul Shard%s"):format(S.count, S.count == 1 and "" or "s") }
+		end,
+	},
+}
+M.CHECKS = CHECKS
+
+-- What's in the bags that matters here.
+local function ScanBags()
+	local found = {}
+	for bag = 0, 4 do
+		for slot = 1, C.BagSlots(bag) do
+			local _, link = C.BagItem(bag, slot)
+			local name = C.LinkName(link)
+			if name then
+				if name:find("Healthstone") then found.healthstone = name end
+				if name:find("Soulstone") then found.soulstone = name end
+				if name:find("Firestone") then found.firestone = name end
+				if name:find("Spellstone") then found.spellstone = name end
+			end
+		end
+	end
+	return found
+end
+
+local function Button(i)
+	local b = buttons[i]
+	if b then return b end
+	b = ns:SpellButton("WarlockPalRemind" .. i, holder, Sz())
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:AddLine(self.why or "")
+		if self.spell then GameTooltip:AddLine("Click: " .. self.spell, 0.8, 0.8, 0.8) end
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	b.text:SetPoint("TOP", b, "BOTTOM", 0, -2)
+	b.text:SetFontObject(GameFontNormalSmall)
+	b.text:SetJustifyH("CENTER")
+	if b.text.SetWordWrap then b.text:SetWordWrap(true) end
+	if b.text.SetMaxLines then b.text:SetMaxLines(2) end
+	buttons[i] = b
+	return b
+end
+
+-- Out of combat only: shows a button for each thing that needs doing.
+function M:Refresh()
+	if not holder or InCombatLockdown() then return end
+	local bags = ScanBags()
+	local todo = {}
+	-- remember that you use weapon stones, so "missing" only nags those who do
+	if M.WeaponEnchant() then db().weaponSeen = true end
+	if db().on then
+		for _, c in ipairs(CHECKS) do
+			local want = db().checks[c.key]
+			if want == nil then want = not c.off end
+			if want then
+				local ok, r = pcall(c.check, bags)
+				if not ok then ns:Report("reminder " .. c.key, r) elseif r then todo[#todo + 1] = r end
+			end
+		end
+	end
+	self.todo = todo
+	for i, r in ipairs(todo) do
+		local b = Button(i)
+		if r.item then
+			b:SetSpell(nil, "/use " .. r.item)
+			b.icon:SetTexture(C.SpellIcon(C.SpellName(20707) or "Soulstone Resurrection") or "Interface\\Icons\\INV_Misc_Orb_04")
+			b.spell = r.item
+		elseif r.spell then
+			b:SetSpell(r.spell)
+		else
+			b:SetSpell(nil, "")
+		end
+		if r.icon then b.icon:SetTexture(r.icon) end
+		b.why = r.text
+		b.text:SetText(r.text)
+		b:SetBright(true)
+		if b.glow then
+			-- gold rim: running out soon; purple: missing
+			if r.soon then b.glow:SetVertexColor(1, 0.82, 0.25) else b.glow:SetVertexColor(0.75, 0.5, 1) end
+		end
+		b:Show()
+	end
+	for i = #todo + 1, #buttons do buttons[i]:Hide() end
+	local sz, step = Sz(), Step()
+	for i = 1, #todo do
+		local b = buttons[i]
+		b:SetSize(sz, sz)
+		b:ClearAllPoints()
+		b:SetPoint("LEFT", (i - 1) * step + (step - sz) / 2, 0)
+		b.text:SetWidth(step - 2)
+	end
+	holder:SetSize(math.max(1, #todo) * step, sz)
+end
+
+function M:OnCast(unit, _, spellId)
+	if unit ~= "player" or C.IsSecret(spellId) then return end
+	local name = C.SpellName(spellId)
+	if name and (name == (C.SpellName(20707) or "Soulstone Resurrection") or name:find("^Soulstone Resurrection")) then
+		db().soulstoneAt = time()
+	end
+end
+
+local pending
+function M:Queue()
+	if pending then return end
+	pending = true
+	C_Timer.After(1, function()
+		pending = false
+		M:Refresh()
+	end)
+end
+
+function M:Init()
+	holder = CreateFrame("Frame", "WarlockPalReminders", UIParent)
+	holder:SetSize(SIZE, SIZE)
+	holder:EnableMouse(true)
+	ns:Movable(holder, "reminders", { "TOP", "TOP", 0, -120 })
+	if RegisterStateDriver then RegisterStateDriver(holder, "visibility", "[combat] hide; show") end
+	for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED" }) do
+		ns:On(e, function() M:Queue() end)
+	end
+	ns:On("UNIT_AURA", function(_, unit) if unit == "player" then M:Queue() end end)
+	ns:On("UNIT_SPELLCAST_SUCCEEDED", function(_, ...) M:OnCast(...) end)
+	-- timers run out without any event; every 5s keeps the "time left" fresh
+	if C_Timer.NewTicker then C_Timer.NewTicker(5, function() M:Refresh() end) end
+	self:Refresh()
+end
+
+ns.Shell:AddPage({
+	key = "reminders", label = "Reminders", tool = true, order = 80,
+	short = "missing or running-out Armor, stones, shards",
+	desc = "Out of combat, a row of buttons shows up for anything missing. Click one to fix it (it casts the spell). Hidden in combat.",
+	build = function(f, ui)
+		local x, y = 8, -60
+		ui.Check(f, "Show reminders", x, y, function() return db().on end, function(v) db().on = v; M:Refresh() end, nil, true)
+		y = y - 30
+		ui.Label(f, "Remind me about", "GameFontNormal"):SetPoint("TOPLEFT", x + 4, y)
+		y = y - 20
+		for _, c in ipairs(CHECKS) do
+			ui.Check(f, c.label, x + 8, y, function()
+				local v = db().checks[c.key]
+				if v == nil then return not c.off end
+				return v
+			end, function(v) db().checks[c.key] = v; M:Refresh() end, nil, true)
+			y = y - 26
+		end
+		y = y - 6
+		ui.Label(f, "Remind me", "GameFontHighlight"):SetPoint("TOPLEFT", x + 4, y - 3)
+		local beforeBox = ui.NumberBox(f, 40, function() return db().before or 0 end, function(v)
+			db().before = math.max(0, math.floor(v)); M:Refresh()
+		end)
+		beforeBox:SetPoint("TOPLEFT", x + 84, y)
+		ui.Note(f, "seconds before Armor, the Soulstone or the weapon stone run out (0 = only once gone)", x + 132, y - 4, 320)
+		y = y - 34
+		ui.Note(f, "Drag the row (when frames are unlocked) to move it. The Soulstone timer starts when you use a Soulstone on "
+			.. "someone and runs 30 minutes.", x, y, 440)
+	end,
+})

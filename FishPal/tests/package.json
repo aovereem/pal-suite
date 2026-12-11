@@ -1,0 +1,12 @@
+{
+  "name": "fishpal-tests",
+  "private": true,
+  "description": "Runs FishPal against a mocked WoW API (not loaded by the game).",
+  "scripts": {
+    "test": "node syntax.js ../Util.lua ../Fishing.lua ../Finder.lua ../Beam.lua ../UI.lua ../Minimap.lua ../Core.lua && node run.js"
+  },
+  "dependencies": {
+    "fengari": "^0.1.4",
+    "luaparse": "^0.3.1"
+  }
+}

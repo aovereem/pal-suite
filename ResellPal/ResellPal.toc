@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: ResellPal
+## Notes: Finds auction house items that sell every day and are listed below their usual price right now: buy the cheap ones, relist for a profit after the 5% cut. Guildies running ResellPal share the sales numbers it needs. Works alone; CashPal shares its scan, NotePal can hold your sell list.
+## Version: 0.9.0
+## OptionalDeps: CashPal, NotePal
+## IconTexture: Interface\Icons\INV_Misc_Coin_17
+## SavedVariables: ResellPalDB
+## AddonCompartmentFunc: ResellPal_OnAddonCompartmentClick
+
+Data.lua
+Util.lua
+PalKit.lua
+Flips.lua
+Raid.lua
+Scan.lua
+Window.lua
+Chart.lua
+Sell.lua
+ToNotePal.lua
+Share.lua
+Menu.lua
+Tooltip.lua
+Core.lua

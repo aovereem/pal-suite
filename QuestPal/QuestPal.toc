@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: QuestPal
+## Notes: What to do next: quests you can pick up now (by zone, with who gives them), which ones you've already done, and where each quest leads. Data from QuestieDB (Forever). Works alone; NotePal can hold your turn-in route.
+## Version: 1.8.2
+## OptionalDeps: NotePal
+## IconTexture: Interface\Icons\INV_Misc_Book_08
+## SavedVariables: QuestPalDB
+## AddonCompartmentFunc: QuestPal_OnAddonCompartmentClick
+
+Util.lua
+PalKit.lua
+Data.lua
+Chain.lua
+Guide.lua
+Api.lua
+Rewards.lua
+Route.lua
+View.lua
+Panels.lua
+Tracking.lua
+Window.lua
+Minimap.lua
+Core.lua

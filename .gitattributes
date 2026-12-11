@@ -1,0 +1,10 @@
+# Keep "Download ZIP" and release archives to what the game loads:
+# tests, data build scripts and dev helpers stay in the repo only.
+*/tests export-ignore
+*/tools export-ignore
+dev export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
+* text=auto
+*.tga binary
+*.ogg binary

@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: DockPal
+## Notes: One minimap button that holds all the other addon buttons. Right-click it to choose which buttons live on the dock.
+## Version: 1.2.2
+## IconTexture: Interface\Icons\INV_Box_01
+## SavedVariables: DockPalDB
+## AddonCompartmentFunc: DockPal_OnAddonCompartmentClick
+
+PalKit.lua
+DockPal.lua
