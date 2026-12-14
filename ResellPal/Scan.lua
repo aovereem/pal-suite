@@ -40,6 +40,7 @@ function S.Request()
 	end
 	ns.db.lastRequest = time()
 	S.requested = true
+	if ns.ScanBar then ns.ScanBar.Set("ResellPal", 0, "Waiting for the auction house to send its scan...") end
 	C_AuctionHouse.ReplicateItems()
 	U.Print("scanning the auction house...")
 	if ns.Window then ns.Window.Refresh() end
@@ -76,6 +77,7 @@ end
 function S.CheckStuck()
 	if S.requested and not S.busy and time() - (ns.db.lastRequest or 0) > 60 then
 		S.requested = false
+		if ns.ScanBar then ns.ScanBar.Set("ResellPal", nil) end
 		U.Print("the auction house didn't send a scan (another addon may have used the 15-minute scan). Try again in a few minutes.")
 		return true
 	end
@@ -87,6 +89,7 @@ function S.Read()
 	local req = S.LastRequest()
 	local again = S.live and S.live.req == req
 	S.quiet = again and true or false
+	if not again then S.progress = 0 end -- a new scan: progress starts over, then only goes up
 	S.requested, S.busy = false, true
 	local missing = 0
 	local total = C_AuctionHouse.GetNumReplicateItems() or 0
@@ -101,6 +104,8 @@ function S.Read()
 		local ok, err = pcall(step)
 		if not ok then
 			S.busy = false
+			S.progress = nil
+			if ns.ScanBar then ns.ScanBar.Set("ResellPal", nil) end
 			U.Print("something went wrong reading the scan: " .. tostring(err))
 			if ns.Window then ns.Window.Refresh() end
 		end
@@ -130,6 +135,10 @@ function S.Read()
 			end
 		end
 		i = last + 1
+		-- one steady number for the whole scan: the share of auctions read with all their
+		-- details. Later passes pick up the ones still loading, so it never goes back.
+		S.progress = math.max(S.progress or 0, total > 0 and (i - missing) / total or 1)
+		S.Bar()
 		if i < total then C_Timer.After(0, safeStep) else U.Guard("saving the scan", S.Finish, levels, total, vlevels, vlinks, req, missing, again and (S.live.reads or 1) + 1 or 1) end
 	end
 	safeStep()
@@ -147,12 +156,41 @@ local function Ladders(levels)
 	return out, n
 end
 
+-- Whether this scan is fully read (or will not be read again).
+function S.Done()
+	local l = S.live
+	return not l or (l.missing or 0) == 0 or (l.reads or 1) >= MAX_READS
+end
+
+-- The bar over the auction house and the window's status line both show S.progress.
+function S.Bar()
+	if not ns.ScanBar then return end
+	if S.progress then
+		ns.ScanBar.Set("ResellPal", S.progress, ("Reading the auction house scan... %d%%"):format(math.floor(S.progress * 100)))
+	else
+		ns.ScanBar.Set("ResellPal", nil)
+	end
+end
+
 function S.Finish(levels, total, vlevels, vlinks, req, missing, reads)
 	local items, n = Ladders(levels)
 	local variants = Ladders(vlevels or {})
 	local quiet = S.quiet
 	S.live = { t = quiet and S.live and S.live.t or U.Now(), items = items, variants = variants, vlinks = vlinks or {}, req = req, missing = missing or 0, reads = reads or 1 }
 	S.busy, S.quiet = false, false
+	if S.Done() then S.progress = nil
+	else
+		-- the rest should arrive within seconds; if the game goes quiet, stop showing progress
+		local live = S.live
+		C_Timer.After(20, function()
+			if S.live == live and not S.busy and S.progress then
+				S.progress = nil
+				S.Bar()
+				if ns.Window then ns.Window.Refresh() end
+			end
+		end)
+	end
+	S.Bar()
 	if quiet then
 		if ns.Window then ns.Window.Rebuild() end
 		return

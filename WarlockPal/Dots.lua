@@ -1214,11 +1214,12 @@ local function BuildOwnBar()
 	f:SetClampedToScreen(true)
 	f:EnableMouse(true)
 	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", function(self) if not ns.db.locked then self:StartMoving() end end)
+	f:SetScript("OnDragStart", function(self) if not ns.db.locked then ns.Kit.BeginMove(self) end end)
 	f:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		ns:SavePosition(self, "kill")
-		M:Place()
+		ns.Kit.EndMove(self, function(fr)
+			ns:SavePosition(fr, "kill")
+			M:Place()
+		end)
 	end)
 	ns:ApplyBackdrop(f)
 	f.hp = CreateFrame("StatusBar", nil, f)
@@ -2102,7 +2103,7 @@ function M:BuildOptions(f, ui, top)
 		function(v) db().numbers = v end, "Write how much damage your DoTs still have to do on the band.")
 	y = y - 26
 	ui.Check(f, "Sound when my DoTs will finish the target", x, y, function() return db().sound end,
-		function(v) db().sound = v end, "Plays once per mob, when the skull first shows. Needs Alert sounds on (General). Only works when the game lets addons see the mob's health.")
+		function(v) db().sound = v end, "Once per mob when the skull shows. Needs Alert sounds on, and the mob's health visible to addons.")
 	y = y - 26
 	ui.Check(f, "On nameplates", x, y, function() return db().onPlate ~= false end,
 		function(v) db().onPlate = v end, "Draws the band and skull on the health bar over the heads of the mobs you've DoTted.")
@@ -2120,15 +2121,14 @@ function M:BuildOptions(f, ui, top)
 		"For when you use other unit frames. Drag the bar to move it while frames are unlocked.", true)
 	y = y - 26
 	ui.Check(f, "Split the band by spell", x, y, function() return db().split end,
-		function(v) db().split = v end, "Give each DoT its own coloured slice, so you can see Agony vs Corruption vs the rest. Off: one band in one colour.")
+		function(v) db().split = v end, "Each DoT gets its own colour. Off: one band.")
 	ui.Check(f, "Animate the band", x + 230, y, function() return db().animate ~= false end,
-		function(v) db().animate = v end, "The band glides to new amounts and grows in on a new mob, flashes at its end when a DoT ticks, and a soft shine crosses it now and then. Off: it jumps straight to each amount.")
+		function(v) db().animate = v end, "The band glides, flashes on each tick and shines now and then. Off: it jumps straight to each amount.")
 	y = y - 26
 	ui.Check(f, "Shadowburn icon when it would kill", x, y, function() return db().shadowburn ~= false end,
 		function(v) db().shadowburn = v end,
-		"Once you know Shadowburn: its icon shows above the skull, and left of each enemy nameplate, when one Shadowburn would finish that mob. "
-		.. "Its damage is guessed on the low side (the smallest hit in the tooltip plus some of your spell damage), so it may light a little late "
-		.. "but shouldn't light for a mob that lives. Hidden while you have no Soul Shard.")
+		"Shows a Shadowburn icon above the skull and beside nameplates when one Shadowburn would finish the mob. "
+		.. "Its damage is guessed low, so it may light a little late but never for a mob that survives. Needs a Soul Shard.")
 	y = y - 30
 
 	-- one colour for the whole band (combined view)
@@ -2209,10 +2209,9 @@ function M:BuildOptions(f, ui, top)
 	forget:SetPoint("LEFT", resetC, "RIGHT", 6, 0)
 	y = y - 34
 
-	ui.Note(f, "Tick sizes start from the tooltips plus your spell damage, then are learned from the damage numbers on your "
-		.. "target (grey next to each spell). Drain Soul and Drain Life count while you channel them. + after the number = a DoT not sized yet. "
-		.. "Forget learned ticks also forgets which mobs were immune. Keys to cast each DoT on your mouseover: "
-		.. "Esc > Options > Keybindings > AddOns > WarlockPal.", x, y, 450)
+	ui.Note(f, "Tick sizes start from the tooltips and are learned from your hits (grey next to each spell; + = not learned yet). "
+		.. "Drains count while you channel. Forget learned ticks also forgets immune mobs.\n\n"
+		.. "Keys to DoT your mouseover: Esc > Options > Keybindings > AddOns > WarlockPal.", x, y, 450)
 	y = y - 46
 	local statusHead = ui.Label(f, "Right now", "GameFontNormal")
 	statusHead:SetPoint("TOPLEFT", x, y)

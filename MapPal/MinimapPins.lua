@@ -49,9 +49,16 @@ local function GetDot()
 	dotUsed = dotUsed + 1
 	local t = dotPool[dotUsed]
 	if not t then
-		t = layer:CreateTexture(nil, "OVERLAY")
+		t = layer:CreateTexture(nil, "OVERLAY", nil, 2)
 		t:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
 		t:SetSize(5, 5)
+		t.rim = layer:CreateTexture(nil, "OVERLAY", nil, 0) -- dark rim so the line reads on pale ground
+		t.rim:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+		t.rim:SetPoint("CENTER", t, "CENTER")
+		for _, x in ipairs({ t, t.rim }) do -- no pixel snapping: keeps the row of dots straight
+			if x.SetSnapToPixelGrid then pcall(x.SetSnapToPixelGrid, x, false) end
+			if x.SetTexelSnappingBias then pcall(x.SetTexelSnappingBias, x, 0) end
+		end
 		dotPool[dotUsed] = t
 	end
 	return t
@@ -114,7 +121,7 @@ end
 
 function M.Draw()
 	for i = 1, pinUsed do pinPool[i]:Hide() end
-	for i = 1, dotUsed do dotPool[i]:Hide() end
+	for i = 1, dotUsed do dotPool[i]:Hide(); dotPool[i].rim:Hide() end
 	pinUsed, dotUsed = 0, 0
 	local v = View()
 	local nav = P.nav
@@ -122,8 +129,8 @@ function M.Draw()
 
 	-- the route
 	if nav and nav.line and nav.inst == v.inst and S().minimapRoute then
-		local spacing = v.diam / 22
-		local line, left = nav.line, 0
+		local spacing = v.diam / 16
+		local line, left = P.DrawLine(nav), 0
 		local shown = 0
 		for i = 1, #line - 3, 2 do
 			local ax, ay, bx, by = line[i], line[i + 1], line[i + 2], line[i + 3]
@@ -133,8 +140,16 @@ function M.Draw()
 				local wx, wy = ax + (bx - ax) * d / len, ay + (by - ay) * d / len
 				local x, y = v.at(wx, wy)
 				if not Inside(x, y, v.half) then shown = 99 break end
+				local guess = P.IsGuess(nav, i, #line - 3)
+				local r, g, b, a, size = U.RouteStyle(guess)
 				local t = GetDot()
-				t:SetVertexColor(1, 0.82, 0, 0.95)
+				t:SetVertexColor(r, g, b, a)
+				-- the minimap is small: dots a bit over half the world map's size, thin rim
+				local s = math.max(2.5, size * 0.6)
+				t:SetSize(s, s)
+				t.rim:SetVertexColor(0, 0, 0, a * 0.8)
+				t.rim:SetSize(s + 2, s + 2)
+				t.rim:Show()
 				t:ClearAllPoints()
 				t:SetPoint("CENTER", Minimap, "CENTER", x, y)
 				t:Show()
@@ -185,14 +200,32 @@ function M.HudText()
 	local speed = GetUnitSpeed and GetUnitSpeed("player")
 	if type(speed) == "number" and not U.Secret(speed) and speed >= 1 then M.lastSpeed = speed end
 	speed = M.lastSpeed or 7
-	local how = nav.searching and "|cff999999finding the way...|r"
+	local how = nav.searching and not nav.recheck and "|cff999999finding the way...|r"
+		or nav.noWalk and "|cffff7777no way on foot: take a flight, boat or zeppelin|r"
 		or nav.noWay and "|cffff7777no way found, straight|r"
 		or nav.partial and "|cffffaa55walk as close as you can|r"
+		or nav.indoor and ("|cff88dd88inside " .. nav.indoor .. "|r")
 		or nav.ground and "|cff88dd88walkable route|r"
-		or nav.byRoad and "|cffd9b366by road|r" or "|cffccccccstraight|r"
-	if nav.via and #nav.via > 0 then how = how .. "|cff88dd88, take the " .. table.concat(nav.via, ", ") .. "|r" end
-	if nav.step then how = how .. "  |cffffd200then " .. nav.step .. "|r" end
-	return ("%s  |cffffffff%s|r  %s  %s"):format(head, U.Yards(left), U.Clock(left / speed), how)
+		or nav.indoors and "|cffccccccstraight line: no map indoors here|r"
+		or nav.byRoad and "|cffd9b366by road|r" or "|cffccccccstraight line|r"
+	-- second line: the one thing to do next
+	local nxt
+	local mk = nav.marks and nav.marks[1]
+	if mk and ns.Indoor then
+		-- stairs or a lift coming up
+		local _, px, py = Geo.Player()
+		local d = px and U.Dist(px, py, mk.x, mk.y)
+		nxt = "Next: " .. ns.Indoor.Say(mk) .. (d and d > 10 and (", " .. U.Yards(d) .. " ahead") or "")
+	elseif nav.step then
+		nxt = "Then " .. nav.step
+	elseif nav.via and #nav.via > 0 then
+		nxt = "Take the " .. table.concat(nav.via, ", ")
+	end
+	if nav.indoor then how = "" end -- the next step says it all
+	local top = ("%s  |cffffffff%s|r  %s"):format(head, U.Yards(left), U.Clock(left / speed))
+	if how ~= "" then top = top .. "  " .. how end
+	if nxt then top = top .. "\n|cffffd200" .. nxt .. "|r" end
+	return top
 end
 
 local function DrawHud()

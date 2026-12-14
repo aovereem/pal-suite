@@ -127,17 +127,21 @@ function UI:Update()
 	if ns.db.mode == "off" and S.phase ~= "catch" then
 		hint = "Keys are yours (/fish auto lets FishPal cast)"
 	elseif not key then
-		hint = "|cffff5555No key: bind Interact (Options > Controls)|r"
+		hint = "|cffff5555No key: bind FishPal (Key Bindings > AddOns)|r"
 	elseif not U.InteractKeyEnabled() then
 		hint = "|cffff5555Turn on Enable Interact Key (Options > Controls)|r"
 	elseif S.phase == "catch" and UnitExists("target") then
 		hint = "|cffffa500Clear your target (Esc) - Interact picks it first|r"
 	elseif S.phase == "catch" then
 		local hover = ns.B:HoverState()
-		if ns.db.finder.signal then
+		if not ns.db.biteAlerts then
+			hint = (ns.db.ears or ns.db.quiet) and not ns.F:EarsOpen() and "Quiet until the bobber settles..."
+				or ("|cff55ff55Listen for the splash|r, then press |cffffffff%s|r"):format(key)
+		elseif ns.db.finder.signal then
 			hint = ("|cffffffff%s|r: reel in when FISH ON shows"):format(key)
-		elseif ns.db.ears then
-			hint = ns.F:EarsOpen() and "|cff55ff55Listening|r - FishPal Ears flashes on the splash"
+		elseif ns.db.ears or ns.db.quiet then
+			hint = ns.F:EarsOpen() and (ns.db.ears and "|cff55ff55Listening|r - FishPal Ears flashes on the splash"
+				or "|cff55ff55Listen for the splash|r")
 				or "Quiet until the bobber settles..."
 		elseif hover == "watching" then
 			hint = "|cff55ff55Watching the bobber under your mouse|r - look away"

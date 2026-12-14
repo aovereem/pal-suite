@@ -9,6 +9,9 @@
 --       fields.questID  optional: track this quest (objectives, ticks when turned in)
 --       fields.done     optional: true ticks it, false unticks it
 --       fields.note     optional: an extra line for the task's tooltip
+--       fields.map      optional: { mapID =, x =, y = (0-1), name = } a spot: Alt+click maps the path (MapPal)
+--       Alt+click = do the next step: a task with a map spot or quest routes there; an item task
+--       for something vendors sell routes to the nearest seller (MapPal 1.12+); a craft task breaks down into in-between crafts and raw materials (again folds them back up)
 --   NotePalAPI.Get(source, key)              { text, done, need, have } or nil
 --   NotePalAPI.Remove(source, key)
 --   NotePalAPI.Clear(source, group)          remove all of a source's tasks (in that group)
@@ -51,6 +54,7 @@ local function Fill(item, f)
 	if f.group ~= nil then item.group = f.group ~= "" and f.group or nil end
 	if f.order ~= nil then item.order = tonumber(f.order) end
 	if f.note ~= nil then item.note = f.note end
+	if f.map ~= nil then item.map = type(f.map) == "table" and f.map.mapID and { mapID = f.map.mapID, x = f.map.x, y = f.map.y, name = f.map.name } or nil end
 	if f.done ~= nil then item.done = f.done and true or nil end
 end
 

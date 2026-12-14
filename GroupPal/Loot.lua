@@ -148,6 +148,7 @@ local function Build()
 	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", 2, 2)
 	close:SetScript("OnClick", function() f:Hide() end)
+	if UISpecialFrames then table.insert(UISpecialFrames, "GroupPalRollPanel") end -- Esc closes it
 	f.rows = {}
 	f:Hide()
 	return f

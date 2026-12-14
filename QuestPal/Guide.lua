@@ -39,7 +39,7 @@ function G.Scan()
 		if C.ForMe(id) then
 			local q = C.Get(id)
 			local st, detail = C.Status(id, level)
-			if st ~= "repeatable" and st ~= "event" and st ~= "unknown" and st ~= "notforme" then
+			if st ~= "repeatable" and st ~= "event" and st ~= "order" and st ~= "unknown" and st ~= "notforme" then
 				local w = C.Where(id)
 				local zname = (w and w.zone) or UNKNOWN
 				local z = zones[zname]
@@ -121,13 +121,13 @@ function G.TurnInTip(id)
 	local here = G.CurrentZone()
 	local z = here and scan.zones[here]
 	if z and #z.ready > 0 then
-		U.Print(("No follow-up to that one. %d more quest%s to pick up in %s (click the QuestPal book by the minimap)."):format(
+		U.Print(("That chain is complete. %d more quest%s available in %s (open QuestPal from its minimap button)."):format(
 			#z.ready, #z.ready == 1 and "" or "s", here))
 	elseif scan.readyCount > 0 then
 		local order = G.ZoneOrder(scan, true)
 		local best = order[1]
 		if best and #best.ready > 0 then
-			U.Print(("Nothing left to pick up here. %s has %d quest%s for you (click the QuestPal book by the minimap)."):format(
+			U.Print(("No more quests available here. %s has %d quest%s for you (open QuestPal from its minimap button)."):format(
 				best.name, #best.ready, #best.ready == 1 and "" or "s"))
 		end
 	end

@@ -1,0 +1,491 @@
+{
+"409": {
+"name": "Molten Core",
+"ent": [
+1091.9,
+-467.0,
+-105.1
+],
+"bosses": [
+{
+"name": "Lucifron",
+"x": 1000.2,
+"y": -955.407,
+"z": -179.583,
+"entry": 12118
+},
+{
+"name": "Magmadar",
+"x": 1144.63,
+"y": -1020.48,
+"z": -185.663,
+"entry": 11982
+},
+{
+"name": "Gehennas",
+"x": 898.074,
+"y": -545.87,
+"z": -203.405,
+"entry": 12259
+},
+{
+"name": "Garr",
+"x": 679.838,
+"y": -497.988,
+"z": -213.733,
+"entry": 12057
+},
+{
+"name": "Shazzrah",
+"x": 583.49,
+"y": -799.755,
+"z": -205.356,
+"entry": 12264
+},
+{
+"name": "Baron Geddon",
+"x": 747.547,
+"y": -981.676,
+"z": -178.401,
+"entry": 12056
+},
+{
+"name": "Golemagg the Incinerator",
+"x": 793.248,
+"y": -998.265,
+"z": -206.762,
+"entry": 11988
+},
+{
+"name": "Sulfuron Harbinger",
+"x": 601.087,
+"y": -1179.11,
+"z": -195.882,
+"entry": 12098
+},
+{
+"name": "Majordomo Executus",
+"x": 758.1,
+"y": -1176.1,
+"z": -118.6,
+"entry": null,
+"hand": true
+},
+{
+"name": "Ragnaros",
+"x": 838.5,
+"y": -829.8,
+"z": -232.0,
+"entry": null,
+"hand": true
+}
+]
+},
+"249": {
+"name": "Onyxia's Lair",
+"ent": [
+30.9,
+-54.1,
+-5.0
+],
+"bosses": [
+{
+"name": "Onyxia",
+"x": -4.8689,
+"y": -217.171,
+"z": -86.7104,
+"entry": 10184
+}
+]
+},
+"469": {
+"name": "Blackwing Lair",
+"ent": [
+-7672.3,
+-1107.1,
+396.7
+],
+"bosses": [
+{
+"name": "Razorgore the Untamed",
+"x": -7571.7,
+"y": -1088.25,
+"z": 413.465,
+"entry": 12435
+},
+{
+"name": "Vaelastrasz the Corrupt",
+"x": -7483.79,
+"y": -1015.99,
+"z": 408.652,
+"entry": 13020
+},
+{
+"name": "Broodlord Lashlayer",
+"x": -7573.89,
+"y": -1035.25,
+"z": 449.248,
+"entry": 12017
+},
+{
+"name": "Firemaw",
+"x": -7433.38,
+"y": -923.829,
+"z": 465.354,
+"entry": 11983
+},
+{
+"name": "Ebonroc",
+"x": -7358.19,
+"y": -994.32,
+"z": 477.35,
+"entry": 14601
+},
+{
+"name": "Flamegor",
+"x": -7407.94,
+"y": -1031.04,
+"z": 477.35,
+"entry": 11981
+},
+{
+"name": "Chromaggus",
+"x": -7515.34,
+"y": -1029.62,
+"z": 476.73,
+"entry": 14020
+},
+{
+"name": "Nefarian",
+"x": -7588.27,
+"y": -1261.92,
+"z": 482.03,
+"entry": 10162
+}
+]
+},
+"309": {
+"name": "Zul'Gurub",
+"ent": [
+-11916.6,
+-1243.5,
+92.5
+],
+"bosses": [
+{
+"name": "High Priestess Jeklik",
+"x": -12291.9,
+"y": -1380.08,
+"z": 144.902,
+"entry": 14517
+},
+{
+"name": "High Priest Venoxis",
+"x": -12029.8,
+"y": -1707.93,
+"z": 39.413,
+"entry": 14507
+},
+{
+"name": "High Priestess Mar'li",
+"x": -12326.5,
+"y": -1577.11,
+"z": 133.588,
+"entry": 14510
+},
+{
+"name": "Bloodlord Mandokir",
+"x": -12167.8,
+"y": -1927.25,
+"z": 153.73,
+"entry": 11382
+},
+{
+"name": "Edge of Madness",
+"x": -11887.0,
+"y": -1890.0,
+"z": 64.0,
+"entry": null,
+"hand": true
+},
+{
+"name": "Gahz'ranka",
+"x": -11688.0,
+"y": -1737.0,
+"z": 10.0,
+"entry": null,
+"hand": true
+},
+{
+"name": "High Priest Thekal",
+"x": -11700.8,
+"y": -1998.94,
+"z": 62.4163,
+"entry": 14509
+},
+{
+"name": "High Priestess Arlokk",
+"x": -11560.0,
+"y": -1628.0,
+"z": 41.0,
+"entry": null,
+"hand": true
+},
+{
+"name": "Jin'do the Hexxer",
+"x": -11515.8,
+"y": -1275.48,
+"z": 79.6621,
+"entry": 11380
+},
+{
+"name": "Hakkar",
+"x": -11787.4,
+"y": -1649.34,
+"z": 54.1017,
+"entry": 14834
+}
+]
+},
+"509": {
+"name": "Ruins of Ahn'Qiraj",
+"ent": [
+-8436.5,
+1519.2,
+31.9
+],
+"bosses": [
+{
+"name": "Kurinnaxx",
+"x": -8824.54,
+"y": 1629.52,
+"z": 20.446,
+"entry": 15348
+},
+{
+"name": "General Rajaxx",
+"x": -9129.73,
+"y": 1602.5,
+"z": 26.5441,
+"entry": 15341
+},
+{
+"name": "Moam",
+"x": -8845.52,
+"y": 2260.14,
+"z": 21.4697,
+"entry": 15340
+},
+{
+"name": "Buru the Gorger",
+"x": -9235.98,
+"y": 1234.07,
+"z": -63.6578,
+"entry": 15370
+},
+{
+"name": "Ayamiss the Hunter",
+"x": -9719.61,
+"y": 1514.75,
+"z": 27.5523,
+"entry": 15369
+},
+{
+"name": "Ossirian the Unscarred",
+"x": -9493.6,
+"y": 2030.27,
+"z": 105.48,
+"entry": 15339
+}
+]
+},
+"531": {
+"name": "Temple of Ahn'Qiraj",
+"ent": [
+-8221.4,
+2014.3,
+129.1
+],
+"bosses": [
+{
+"name": "The Prophet Skeram",
+"x": -8346.05,
+"y": 2080.98,
+"z": 125.732,
+"entry": 15263
+},
+{
+"name": "Bug Trio",
+"x": -8566.88,
+"y": 2177.17,
+"z": -3.97898,
+"entry": 15511
+},
+{
+"name": "Battleguard Sartura",
+"x": -8281.88,
+"y": 1688.65,
+"z": -25.9407,
+"entry": 15516
+},
+{
+"name": "Fankriss the Unyielding",
+"x": -8085.39,
+"y": 1196.72,
+"z": -91.97,
+"entry": 15510
+},
+{
+"name": "Viscidus",
+"x": -8000.18,
+"y": 928.603,
+"z": -51.9009,
+"entry": 15299
+},
+{
+"name": "Princess Huhuran",
+"x": -8532.09,
+"y": 1696.53,
+"z": -90.26,
+"entry": 15509
+},
+{
+"name": "Twin Emperors",
+"x": -8945.27,
+"y": 1180.81,
+"z": -112.208,
+"entry": 15695
+},
+{
+"name": "Ouro",
+"x": -9173.58,
+"y": 2103.85,
+"z": -64.7893,
+"entry": 15957
+},
+{
+"name": "C'Thun",
+"x": -8578.79,
+"y": 1986.18,
+"z": 100.304,
+"entry": 15589
+}
+]
+},
+"533": {
+"name": "Naxxramas",
+"ent": [
+3005.9,
+-3435.0,
+293.9
+],
+"bosses": [
+{
+"name": "Anub'Rekhan",
+"x": 3316.47,
+"y": -3476.23,
+"z": 287.26,
+"entry": 15956
+},
+{
+"name": "Grand Widow Faerlina",
+"x": 3353.25,
+"y": -3620.1,
+"z": 261.08,
+"entry": 15953
+},
+{
+"name": "Maexxna",
+"x": 3503.04,
+"y": -3919.22,
+"z": 297.6,
+"entry": 15952
+},
+{
+"name": "Noth the Plaguebringer",
+"x": 2677.99,
+"y": -3485.05,
+"z": 261.29,
+"entry": 15954
+},
+{
+"name": "Heigan the Unclean",
+"x": 2795.29,
+"y": -3708.85,
+"z": 276.563,
+"entry": 15936
+},
+{
+"name": "Loatheb",
+"x": 2909.43,
+"y": -3999.46,
+"z": 274.28,
+"entry": 16011
+},
+{
+"name": "Instructor Razuvious",
+"x": 2755.56,
+"y": -3098.04,
+"z": 267.86,
+"entry": 16061
+},
+{
+"name": "Gothik the Harvester",
+"x": 2642.2,
+"y": -3388.39,
+"z": 285.6,
+"entry": 16060
+},
+{
+"name": "The Four Horsemen",
+"x": 2524.32,
+"y": -2951.28,
+"z": 245.633,
+"entry": 16062
+},
+{
+"name": "Patchwerk",
+"x": 3308.46,
+"y": -3232.08,
+"z": 294.24,
+"entry": 16028
+},
+{
+"name": "Grobbulus",
+"x": 3253.28,
+"y": -3310.71,
+"z": 292.678,
+"entry": 15931
+},
+{
+"name": "Gluth",
+"x": 3283.09,
+"y": -3156.96,
+"z": 297.788,
+"entry": 15932
+},
+{
+"name": "Thaddius",
+"x": 3508.02,
+"y": -2931.33,
+"z": 303.015,
+"entry": 15928
+},
+{
+"name": "Sapphiron",
+"x": 3521.5,
+"y": -5236.8,
+"z": 137.6,
+"entry": null,
+"hand": true
+},
+{
+"name": "Kel'Thuzad",
+"x": 3746.41,
+"y": -5113.35,
+"z": 142.031,
+"entry": 15990
+}
+]
+}
+}

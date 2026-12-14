@@ -261,17 +261,18 @@ function R.Stops()
 				local w = C.Where(id)
 				if w and w.kind == "npc" and w.mapID and w.x then
 					local at = { name = w.name, zone = w.zone, mapID = w.mapID, mx = w.x, my = w.y }
+					-- the same NPC as a turn-in, or one standing right beside it (about 10 yards)
 					local s = byKey[StopKey(at)]
+					local from
 					if not s then
-						-- close to an existing stop (about 150 yards)? then it's on the way
 						local p = R.World(w.mapID, w.x, w.y)
 						if p then
 							for _, o in ipairs(stops) do
-								if o.inst == p.inst and Dist(o, p) < 150 and #o.turnIn > 0 then s = stopFor(at) break end
+								if o.inst == p.inst and Dist(o, p) < 10 then s, from = o, w.name break end
 							end
 						end
 					end
-					if s then s.pickUp[#s.pickUp + 1] = id end
+					if s then s.pickUp[#s.pickUp + 1] = id; if from then s.pickFrom = s.pickFrom or {}; s.pickFrom[id] = from end end
 				end
 			end
 		end
@@ -407,21 +408,40 @@ function R.SendToNotePal(plan, quiet)
 	plan = plan or R.Plan()
 	local api = NotePalAPI
 	if type(api.Clear) == "function" then pcall(api.Clear, "QuestPal", GROUP) end
+	-- short and few: the next stops only, one line each; details in the tooltip
+	local max = S().routeNoteStops or 3
+	local sent = 0
 	for i, s in ipairs(plan.stops) do
-		local names = {}
-		for _, id in ipairs(s.turnIn) do names[#names + 1] = C.Get(id).name end
-		local text = ("Turn in %s at %s"):format(table.concat(names, ", "), R.StopText(s))
-		if #s.pickUp > 0 then
-			local p = {}
-			for _, id in ipairs(s.pickUp) do p[#p + 1] = C.Get(id).name end
-			text = text .. "; pick up " .. table.concat(p, ", ")
+		if sent >= max then break end
+		if #s.turnIn > 0 then
+			sent = sent + 1
+			local first = C.Get(s.turnIn[1]).name
+			local text = ("%s, %s: %s%s"):format(s.name, s.zone or "?", first, #s.turnIn > 1 and " and others" or "")
+			local lines = {}
+			local leg = plan.legs[i]
+			if leg then lines[#lines + 1] = R.LegText(leg, s) end
+			lines[#lines + 1] = ("At %s"):format(R.StopText(s))
+			for _, id in ipairs(s.turnIn) do lines[#lines + 1] = "Hand in: " .. C.Get(id).name end
+			for k, id in ipairs(s.pickUp) do
+				if k > 3 then lines[#lines + 1] = ("...and %d more available (see the Turn-ins tab)"):format(#s.pickUp - 3) break end
+				lines[#lines + 1] = "Accept: " .. C.Get(id).name
+			end
+			-- where the NPC stands: Alt+click the line in NotePal to map the path (with MapPal)
+			local map = s.mapID and s.mx and { mapID = s.mapID, x = s.mx / 100, y = s.my / 100, name = s.name } or nil
+			pcall(api.Set, "QuestPal", "route" .. sent, { text = text, group = GROUP, order = sent, note = table.concat(lines, "\n"), map = map })
 		end
-		local leg = plan.legs[i]
-		pcall(api.Set, "QuestPal", "route" .. i, { text = text, group = GROUP, order = i, place = s.zone,
-			questID = s.turnIn[1], note = leg and R.LegText(leg, s) or nil })
 	end
-	if not quiet then U.Print(("Sent %d stop%s to NotePal."):format(#plan.stops, #plan.stops == 1 and "" or "s")) end
+	local total = 0
+	for _, s in ipairs(plan.stops) do if #s.turnIn > 0 then total = total + 1 end end
+	if not quiet then
+		U.Print(("Sent the next %d of %d stop%s to NotePal."):format(sent, total, total == 1 and "" or "s"))
+	end
 	return true
+end
+
+-- Take QuestPal's route lines off the NotePal list.
+function R.ClearNotePal()
+	if R.NotePalReady() and type(NotePalAPI.Clear) == "function" then pcall(NotePalAPI.Clear, "QuestPal", GROUP) end
 end
 
 -- Keep NotePal's copy current when the set of finished quests changes.
@@ -472,6 +492,14 @@ function R.Init()
 	for _, e in ipairs({ "TAXIMAP_OPENED", "HEARTHSTONE_BOUND" }) do pcall(ev.RegisterEvent, ev, e) end
 	-- how fast your mount is: sampled every few seconds while riding
 	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(3, function() U.Guard("mount speed", SampleSpeed) end) end
+	-- after logging in: replace whatever route lines NotePal still holds (older
+	-- versions sent every stop), or remove them if the setting is off
+	if C_Timer then
+		C_Timer.After(8, function()
+			if S().routeNotePal then lastKey = nil; U.Guard("the NotePal route", R.SyncIfChanged)
+			else U.Guard("the NotePal route", R.ClearNotePal) end
+		end)
+	end
 	ev:SetScript("OnEvent", function(_, e)
 		if e == "TAXIMAP_OPENED" then U.Guard("learning flight paths", OnTaxiMap)
 		elseif e == "HEARTHSTONE_BOUND" then

@@ -47,6 +47,6 @@ U.GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 function U.ItemName(id)
 	local name = U.GetItemInfo(id)
 	if not name and C_Item and C_Item.GetItemNameByID then name = C_Item.GetItemNameByID(id) end
-	if not name and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+	if not name then PalTip.Ask(id) end
 	return name or ("item " .. id)
 end

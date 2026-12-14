@@ -89,6 +89,7 @@ CVARS = {}
 function SetCVar(k, v) CVARS[k] = v end
 C_QuestLog.GetQuestWatchType = function(id) return WATCHED[id] and 0 or nil end
 C_QuestLog.RemoveQuestWatch = function(id) WATCHED[id] = nil end
+C_QuestLog.AddQuestWatch = function(id) WATCHED[id] = true end
 -- world positions: pretend every map is one 10000-yard square on continent 1
 CreateVector2D = function(x, y) return { x = x, y = y, GetXY = function(v) return v.x, v.y end } end
 C_Map.GetWorldPosFromMapPos = function(mapID, v) return 1, CreateVector2D(v.x * 10000 + (mapID % 7) * 3000, v.y * 10000) end
@@ -103,3 +104,13 @@ function GetTime() return 100 end
 function GetBindLocation() return "Orgrimmar" end
 NOTES = {}
 NotePalAPI = { version = 1, Set = function(src, key, t) NOTES[key] = t end, Clear = function(src, g) for k in pairs(NOTES) do NOTES[k] = nil end end }
+ALT = false
+function IsAltKeyDown() return ALT end
+ROUTED = {}
+MapPalAPI = { version = 1, RouteTo = function(m, x, y, name) ROUTED[#ROUTED + 1] = { m, x, y, name }; return true end }
+
+BINDS = {}; INCOMBAT = false
+GetBindingKey = function(a) if a == "TOGGLEQUESTLOG" then return "L" end end
+SetOverrideBinding = function(owner, prio, key, cmd) BINDS[key] = cmd end
+ClearOverrideBindings = function(owner) BINDS = {} end
+InCombatLockdown = function() return INCOMBAT end

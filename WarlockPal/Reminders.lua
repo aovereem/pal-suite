@@ -105,9 +105,12 @@ local CHECKS = {
 			local has, left = M.WeaponEnchant()
 			if has == nil then return end
 			if has and (not left or left > Before()) then return end
-			local stone = bags.firestone or bags.spellstone
-			local spell = not stone and (ns:BookSpell(C.SpellName(6366) or "Create Firestone")
-				or ns:BookSpell(C.SpellName(2362) or "Create Spellstone"))
+			-- your pick (Spellstone unless you chose Firestone) first, the other one second
+			local fire = db().firestone
+			local stone = fire and (bags.firestone or bags.spellstone) or (bags.spellstone or bags.firestone)
+			local makeFire = ns:BookSpell(C.SpellName(6366) or "Create Firestone")
+			local makeSpell = ns:BookSpell(C.SpellName(2362) or "Create Spellstone")
+			local spell = not stone and (fire and (makeFire or makeSpell) or (makeSpell or makeFire))
 			-- missing and nothing to put on: only remind if you use stones at all
 			if not has and not stone and not db().weaponSeen then return end
 			if not (stone or spell) then return end
@@ -219,11 +222,167 @@ function M:Refresh()
 		b.text:SetWidth(step - 2)
 	end
 	holder:SetSize(math.max(1, #todo) * step, sz)
+	self:UpdateStones(bags)
+end
+
+---------------------------------------------------------------------------
+-- Stones popout on the dock ring: one button that opens a small dial with
+-- Spellstone, Firestone, Soulstone and Healthstone (like the summon dial).
+-- Left-click one: make it (best rank you know). Right-click one: use the
+-- one in your bags (weapon stones go on your main hand). Right-click the
+-- Stones button itself: make the stone you made last (like the summon
+-- dial's last demon).
+---------------------------------------------------------------------------
+local STONES = {
+	{ key = "spellstone", create = 2362, createName = "Create Spellstone", weapon = true },
+	{ key = "firestone", create = 6366, createName = "Create Firestone", weapon = true },
+	{ key = "soulstone", create = 693, createName = "Create Soulstone" },
+	{ key = "healthstone", create = 6201, createName = "Create Healthstone" },
+}
+M.STONES = STONES
+M.stoneButtons = {}
+local stoneMain, stoneDial
+
+local function UseMacro(s, item)
+	if not item then return "" end
+	if s.weapon then return "/use " .. item .. "\n/use 16" end -- the stone asks which weapon: main hand
+	return "/use " .. item
+end
+
+local function BuildStones()
+	if stoneMain then return end
+	stoneMain = ns:SpellButton("WarlockPalStones", UIParent, (ns.Dock and ns.Dock:Btn("stones")) or 30)
+	stoneMain:SetAttribute("type", nil)   -- left-click only opens the dial (snippet below)
+	stoneMain:SetAttribute("type2", "macro")
+	stoneMain.icon:SetTexture(C.SpellIcon(6201) or "Interface\\Icons\\INV_Stone_04")
+	stoneMain.arrow = stoneMain:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	stoneMain.arrow:SetPoint("BOTTOMRIGHT", -1, 1)
+	stoneMain.arrow:SetText("+")
+	stoneMain:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine("Stones")
+		GameTooltip:AddLine("Left-click: open / close", 1, 1, 1)
+		if self.lastMake then GameTooltip:AddLine("Right-click: " .. self.lastMake, 1, 1, 1) end
+		GameTooltip:Show()
+	end)
+	stoneMain:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	stoneMain:Hide()
+
+	stoneDial = CreateFrame("Frame", "WarlockPalStonesDial", stoneMain, "SecureHandlerBaseTemplate")
+	stoneDial:SetPoint("CENTER")
+	stoneDial:SetSize(1, 1)
+	stoneDial:Hide()
+	stoneDial:HookScript("OnShow", function() if ns.Dock then ns.Dock:Dim(true, "stones") end end)
+	stoneDial:HookScript("OnHide", function() if ns.Dock then ns.Dock:Dim(false) end end)
+	if stoneDial.WrapScript then
+		stoneDial:WrapScript(stoneMain, "OnClick", [[
+			if button == "LeftButton" then
+				if not down then
+					if owner:IsShown() then owner:Hide() else
+						local other = owner:GetFrameRef("other")
+						if other then other:Hide() end
+						owner:Show()
+					end
+				end
+				return false
+			end
+		]])
+	end
+	for _, s in ipairs(STONES) do
+		local b = ns:SpellButton("WarlockPalStone_" .. s.key, stoneDial, 30)
+		b:SetFrameLevel(stoneMain:GetFrameLevel() + 2)
+		b:SetAttribute("type2", "macro")
+		b.stone = s
+		b:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:AddLine(self.make or s.createName)
+			GameTooltip:AddLine("Left-click: make one", 1, 1, 1)
+			if self.item then
+				GameTooltip:AddLine("Right-click: use " .. self.item .. (s.weapon and " on your weapon" or ""), 1, 1, 1)
+			else
+				GameTooltip:AddLine("None in your bags", 0.7, 0.7, 0.7)
+			end
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		if stoneDial.WrapScript then
+			stoneDial:WrapScript(b, "OnClick", [[ if not down then owner:Hide() end ]])
+		end
+		M.stoneButtons[s.key] = b
+	end
+	ns:RestorePosition(stoneMain, "stones", { "CENTER", "CENTER", 0, -240 })
+end
+
+-- Out of combat only.
+function M:UpdateStones(bags)
+	if InCombatLockdown() or not stoneMain then return end
+	bags = bags or ScanBags()
+	local list = {}
+	for _, s in ipairs(STONES) do
+		local b = self.stoneButtons[s.key]
+		local make = ns:BookSpell(C.SpellName(s.create) or s.createName)
+		local item = bags[s.key]
+		if make or item then
+			list[#list + 1] = b
+			b.make, b.item = make, item
+			b:SetSpell(make, make and ("/cast " .. make) or "")
+			b:SetAttribute("macrotext2", UseMacro(s, item))
+			b.icon:SetTexture(C.SpellIcon(make or s.createName) or C.SpellIcon(s.create) or "Interface\\Icons\\INV_Stone_04")
+			b:SetBright(true)
+			-- lit: you have one in your bags (right-click uses it)
+			if b.glow then b.glow:SetShown(item and true or false) end
+		else
+			b:Hide()
+		end
+	end
+	local size = (ns.Dock and ns.Dock:Btn("stones")) or 30
+	local n = #list
+	local radius = math.max(size * 1.3, n * (size + 6) / (2 * math.pi))
+	for i, b in ipairs(list) do
+		b:SetSize(size, size)
+		local a = math.pi / 2 - (i - 1) * 2 * math.pi / n
+		b:ClearAllPoints()
+		b:SetPoint("CENTER", stoneDial, "CENTER", radius * math.cos(a), radius * math.sin(a))
+		b:Show()
+	end
+	-- right-click the Stones button: make the stone you made last (else the
+	-- first one you know)
+	local last
+	for _, b in ipairs(list) do
+		if b.make and (not last or b.stone.key == db().lastStone) then last = b end
+	end
+	stoneMain.lastMake = last and last.make
+	stoneMain:SetAttribute("macrotext2", last and ("/cast " .. last.make) or "")
+	self:StoneLooks()
+	stoneMain:SetShown(n > 0 and ns.Dock and ns.Dock:Holds("stones") and true or false)
+end
+
+-- The Stones button shows the stone you'd make with a right-click (icon
+-- only: allowed in combat).
+function M:StoneLooks()
+	if not stoneMain then return end
+	local key = db().lastStone
+	local b = key and self.stoneButtons[key]
+	local tex = b and b.make and C.SpellIcon(b.make)
+	stoneMain.icon:SetTexture(tex or C.SpellIcon(6201) or "Interface\\Icons\\INV_Stone_04")
 end
 
 function M:OnCast(unit, _, spellId)
 	if unit ~= "player" or C.IsSecret(spellId) then return end
 	local name = C.SpellName(spellId)
+	-- remember which stone you made last (from the popout, a bar, anywhere)
+	if name then
+		for _, s in ipairs(STONES) do
+			local base = C.SpellName(s.create) or s.createName
+			if name:sub(1, #base) == base or name:sub(1, #s.createName) == s.createName then
+				if db().lastStone ~= s.key then
+					db().lastStone = s.key
+					self:StoneLooks()
+					self:Queue() -- right-click updates once out of combat
+				end
+			end
+		end
+	end
 	if name and (name == (C.SpellName(20707) or "Soulstone Resurrection") or name:find("^Soulstone Resurrection")) then
 		db().soulstoneAt = time()
 	end
@@ -240,6 +399,7 @@ function M:Queue()
 end
 
 function M:Init()
+	BuildStones()
 	holder = CreateFrame("Frame", "WarlockPalReminders", UIParent)
 	holder:SetSize(SIZE, SIZE)
 	holder:EnableMouse(true)
@@ -272,6 +432,11 @@ ns.Shell:AddPage({
 				return v
 			end, function(v) db().checks[c.key] = v; M:Refresh() end, nil, true)
 			y = y - 26
+			if c.key == "weapon" then
+				ui.Check(f, "Use Firestone instead of Spellstone", x + 32, y, function() return db().firestone end,
+					function(v) db().firestone = v or nil; M:Refresh() end, nil, true)
+				y = y - 26
+			end
 		end
 		y = y - 6
 		ui.Label(f, "Remind me", "GameFontHighlight"):SetPoint("TOPLEFT", x + 4, y - 3)

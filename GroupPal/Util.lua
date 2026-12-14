@@ -43,10 +43,19 @@ end
 
 U.GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 
+-- Ask the game to load an item, once a minute at most per item.
+local asked = {}
+function U.Ask(id)
+	local now = GetTime and GetTime() or 0
+	if asked[id] and now - asked[id] < 60 then return end
+	asked[id] = now
+	if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+end
+
 -- An item's name for display, or "item 12345" while the game is still loading it.
 function U.ItemName(id)
 	local name = U.GetItemInfo(id)
 	if not name and C_Item and C_Item.GetItemNameByID then name = C_Item.GetItemNameByID(id) end
-	if not name and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+	if not name then U.Ask(id) end
 	return name or ("item " .. id)
 end

@@ -1142,6 +1142,15 @@ local menu = ns.Kit.Menu({ name = "NotePalMenu", title = "NotePal settings", wid
 	{ "Lock its position", function() return ns.Kit.OnOff(db.board.locked) end, function() db.board.locked = not db.board.locked or nil end, "Stops the list moving when you drag its title." },
 	{ "Hide finished tasks", function() return ns.Kit.OnOff(db.board.hideDone) end, function() db.board.hideDone = not db.board.hideDone or nil; ns.Board.Refresh() end, "Ticked-off tasks disappear from the on-screen list instead of being crossed out." },
 	{ "Hide in combat", function() return ns.Kit.OnOff(db.board.hideInCombat) end, function() db.board.hideInCombat = not db.board.hideInCombat or nil; ns.Board.Refresh() end, "Hides the on-screen list while you fight." },
+	{ "Game's quest tracker", function()
+		local m = ns.Board.TrackerMode()
+		return m == "auto" and "hide under list" or (m == "hide" and "|cffff5555hidden|r" or "|cff55ff55shown|r")
+	end, function()
+		local order = { auto = "hide", hide = "show", show = "auto" }
+		db.board.tracker = order[ns.Board.TrackerMode()]
+		ns.Board.ApplyTracker()
+	end, "The game's own quest tracker. \"hide under list\" hides it only while your NotePal list sits on top of it (NotePal shows your quests too). Click to switch: hide under list, hidden, shown." },
+	{ "Vendor has what I need", function() return ns.Kit.OnOff(db.board.merchantAlert ~= false) end, function() db.board.merchantAlert = db.board.merchantAlert == false end, "When you talk to a vendor who sells an item on your list that you still need, NotePal says so, with how many more." },
 	{ "Move list back to its spot", nil, function() ns.Board.ResetPosition() end, "Puts the on-screen list back on the left side of the screen and shows it." },
 	{ header = "NotePal" },
 	{ "Minimap button", function() return ns.Kit.OnOff(not db.minimapHide) end, ToggleButton, ns.Kit.HideTip("NotePal") },

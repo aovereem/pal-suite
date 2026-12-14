@@ -16,7 +16,7 @@ local function Mock(name)
     elseif k == "Hide" then fn = function(self) self._shown = false end
     elseif k == "SetScript" then fn = function(self, s, f) self._scripts[s] = f end
     elseif k == "GetScript" then fn = function(self, s) return self._scripts[s] end
-    elseif k == "HookScript" then fn = function(self, s, f) self._scripts[s] = f end
+    elseif k == "HookScript" then fn = function(self, s, f) local old = self._scripts[s]; self._scripts[s] = old and function(...) old(...); f(...) end or f end
     elseif k == "RegisterEvent" then fn = function(self, e) events[e] = events[e] or {}; table.insert(events[e], self) end
     elseif k == "SetAttribute" then fn = function(self, a, v) self._attr[a] = v end
     elseif k == "GetAttribute" then fn = function(self, a) return self._attr[a] end

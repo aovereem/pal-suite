@@ -62,22 +62,14 @@ function T.StackCount(tip, data, id)
 	return (type(n) == "number" and n > 1) and n or 1
 end
 
--- "5s" for one, "5s  /  1g" for one and the whole stack.
-local function Val(v, n)
-	if n <= 1 then return U.Money(v) end
-	return U.Money(v) .. "  |cff808080/|r  " .. U.Money(v * n)
-end
-
 local Kit = ns.Kit
 local GREY = "|cff808080"
 local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t "
 
--- "75%  4-6 x 1s 63c": chance, how many, price of one
-local function MatRight(m)
-	local count = (m[5] and m[6] and m[5] ~= m[6]) and (m[5] .. "-" .. m[6]) or tostring(m[5] or 1)
-	local pct = m[4] and ("%d%%"):format(math.floor(m[4] * 100 + 0.5)) or ""
-	local price = m[3] and U.Money(m[3]) or (GREY .. "no price|r")
-	return ("|cffffd100%s|r  %s x %s"):format(pct, count, price)
+-- A material's chance ("75%") and how many ("1-2"); the price goes on the right.
+local function MatPct(m) return m[4] and ("%d%%"):format(math.floor(m[4] * 100 + 0.5)) or "" end
+local function MatCount(m)
+	return "x" .. ((m[5] and m[6] and m[5] ~= m[6]) and (m[5] .. "-" .. m[6]) or tostring(m[5] or 1))
 end
 
 -- Who a price came from: your scan, the hourly update on your PC, or a guildie by name.
@@ -97,10 +89,21 @@ function T.Fill(tip, id, data)
 	local _, _, _, _, _, _, _, _, _, _, sell = U.GetItemInfo(id)
 	sell = (On("vendor") and sell and sell > 0) and sell or nil
 	local ah = On("ah") and P.Last(id) or nil
+	-- random-suffix gear: the item's lowest price is whichever suffix is cheapest, which
+	-- can be a tenth of what this suffix sells for. Use this suffix's own price, or say so.
+	local anySuffix, suffixNone
+	if ah and U.IsGear(id) and tip.GetItem then
+		local _, link = tip:GetItem()
+		if U.SuffixKey(link) then
+			local sp = P.Suffix(link)
+			if sp and sp.min then ah = sp
+			else anySuffix, suffixNone, ah = ah, sp and sp.none, nil end
+		end
+	end
 	local mats, de
 	if On("de") then mats, de = DE.Materials(id) end
 	local marked = On("destroy") and ns.Bags and ns.Bags.markedIDs[id]
-	if not (sell or ah or mats or marked) then return end
+	if not (sell or ah or anySuffix or mats or marked) then return end
 
 	local bound = IsSoulbound(tip)
 	local ahNet = (ah and not bound) and math.floor(ah.min * (1 - CUT)) or nil
@@ -109,6 +112,24 @@ function T.Fill(tip, id, data)
 	if sell and sell > bestV then best, bestV = "vendor", sell end
 	if de and de > bestV then best, bestV = "de", de end
 	if not On("best") then best = nil end
+
+	local PT = PalTip
+	local M, shift = PT.Money, PT.Shift()
+	local mains = {}
+	for _, v in ipairs({ sell or false, ah and ah.min or false, de or false, (shift and ahNet) or false }) do
+		if v then mains[#mains + 1] = v end
+	end
+	-- A stack in your bags: "each" and the whole stack in two lined-up columns.
+	local eachW, allW
+	if n > 1 then
+		local each, all = { "each" }, { ("stack of %d"):format(n) }
+		for _, v in ipairs(mains) do each[#each + 1] = M(v); all[#all + 1] = M(v * n) end
+		eachW, allW = PT.MaxWidth(each), PT.MaxWidth(all)
+	end
+	local function Val(v)
+		if n <= 1 then return M(v) end
+		return PT.Pad(M(v), eachW) .. "   " .. PT.Pad(M(v * n), allW)
+	end
 
 	-- label, value, is it the best one
 	local function Main(key, label, value)
@@ -122,33 +143,49 @@ function T.Fill(tip, id, data)
 		tip:AddDoubleLine("   " .. left, right or "", 0.55, 0.55, 0.55, 0.75, 0.75, 0.75)
 	end
 
-	Kit.TipHead(tip, "CashPal", n > 1 and ("one  /  stack of %d"):format(n) or nil)
-	if sell then Main("vendor", "Vendor", Val(sell, n)) end
+	Kit.TipHead(tip, "CashPal", n > 1 and (PT.Pad("each", eachW) .. "   " .. PT.Pad(("stack of %d"):format(n), allW)) or nil)
+	if sell then Main("vendor", "Vendor", Val(sell)) end
 
 	if ah then
-		Main("ah", bound and "Auction house (soulbound)" or "Auction house", Val(ah.min, n))
-		local shift = IsShiftKeyDown and IsShiftKeyDown()
-		if On("ahInfo") or shift then
-			local info = ("%d listed, %s"):format(ah.qty, U.Ago(P.Now() - ah.t))
-			Sub(info, ahNet and (GREY .. "after cut|r " .. U.Money(ahNet)) or nil)
-		end
-		if shift then -- who the price came from, and when it last moved
+		Main("ah", bound and "Auction house (soulbound)" or (ah.suffix and "Auction house (this suffix)" or "Auction house"), Val(ah.min))
+		if On("ahInfo") then Sub(("%d listed, %s"):format(ah.qty, U.Ago(P.Now() - ah.t))) end
+		if shift then -- what a sale really pays, who the price came from, when it last moved
+			if ahNet then Sub("After the 5% cut", Val(ahNet)) end
 			Sub("From", T.Who(ah))
 			if ah.c and ah.c < ah.t then Sub("Price last moved", U.Ago(P.Now() - ah.c)) end
-		elseif On("ahInfo") then
-			Sub(GREY .. "Shift: where this price came from|r")
+		else
+			PT.More(tip, "price details")
 		end
+	elseif anySuffix then -- never the best choice: it's another suffix's price
+		tip:AddDoubleLine("Auction house", GREY .. "?|r", 0.85, 0.85, 0.85)
+		Sub(suffixNone and "None with this suffix at your last scan" or "This suffix's price isn't known yet: scan at the AH")
+		Sub("Cheapest of any suffix", M(anySuffix.min))
 	elseif On("ah") and (P.ScanTime() or P.ApiTime()) then
 		tip:AddDoubleLine("Auction house", GREY .. "none listed|r", 0.85, 0.85, 0.85)
 	end
 
 	if mats then
-		Main("de", "Disenchant", de and ("~" .. U.Money(de)) or (GREY .. "no prices yet|r"))
+		Main("de", "Disenchant", de and ("~" .. Val(de)) or (GREY .. "no prices yet|r"))
 		if On("mats") then
-			for _, m in ipairs(mats) do
-				Sub(Kit.ItemText(m[1], U.ItemName(m[1])), MatRight(m))
+			-- name | chance | (Shift) how many, each in its own column; one price on the right
+			local names, pcts = {}, {}
+			for i, m in ipairs(mats) do names[i] = Kit.ItemText(m[1], U.ItemName(m[1])); pcts[i] = MatPct(m) end
+			local nameW, pctW = PT.MaxWidth(names), PT.MaxWidth(pcts)
+			for i, m in ipairs(mats) do
+				local left = PT.PadRight(names[i], nameW) .. "  |cffffd100" .. PT.Pad(pcts[i], pctW) .. "|r"
+				if shift then left = left .. "  " .. MatCount(m) end
+				Sub(left, m[3] and M(m[3]) or (GREY .. "no price|r"))
 			end
+			if not shift then PT.More(tip, "price details") end
 		end
+	end
+
+	-- prices can move from one hover to the next while they're coming in: say why
+	if P.busy then
+		tip:AddLine(("   %sUpdating prices from your scan... %d%%|r"):format(GREY, math.floor((P.progress or 0) * 100)))
+	elseif ns.Share and ns.Share.Incoming then
+		local who, frac = ns.Share.Incoming()
+		if who then tip:AddLine(("   %sGetting guild prices from %s... %d%%|r"):format(GREY, who, math.floor(frac * 100))) end
 	end
 
 	if marked then
@@ -177,16 +214,5 @@ function T.Init()
 	for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
 		if tip and tip.HookScript then tip:HookScript("OnTooltipCleared", function(self) self.cashPalFor = nil end) end
 	end
-	-- Shift pressed or let go over an item: redraw so the source lines come and go.
-	local f = CreateFrame("Frame")
-	f:RegisterEvent("MODIFIER_STATE_CHANGED")
-	f:SetScript("OnEvent", function(_, _, key)
-		if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
-		local tip = GameTooltip
-		if not (tip and tip.IsShown and tip:IsShown() and tip.cashPalFor) then return end
-		U.Guard("redrawing the tooltip", function()
-			tip.cashPalFor = nil
-			if tip.RefreshData then tip:RefreshData() end
-		end)
-	end)
+	PalTip.Track("cashPalFor")
 end

@@ -49,6 +49,140 @@ local function Plain(s) return ((s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|
 -- Rows
 ---------------------------------------------------------------------------
 
+-- Alt+click a task with a spot or a quest: MapPal (if installed) draws the way there.
+-- An item task ("Buy 20 Leaded Vial", a craft's raw materials) for something
+-- vendors sell: the way to the nearest vendor who sells it.
+local function MapPal() return type(MapPalAPI) == "table" and type(MapPalAPI.RouteTo) == "function" and MapPalAPI end
+local function VendorItem(item)
+	local api = MapPal()
+	if not (api and item and item.kind == "item" and item.id and not item.met and type(api.SoldBy) == "function") then return nil end
+	local ok, n = pcall(api.SoldBy, item.id)
+	return ok and type(n) == "number" and n > 0 and item.id or nil
+end
+B.VendorItem = VendorItem
+local function CanMap(item)
+	if not (item and MapPal()) then return false end
+	return (type(item.map) == "table" and item.map.mapID and item.map.x) or (item.kind == "quest" and item.id and MapPalAPI.RouteToQuest)
+		or VendorItem(item) and true or false
+end
+B.CanMap = CanMap
+function B.MapPath(item)
+	local api = MapPal()
+	if not (api and item) then return false end
+	local ok, done = false, false
+	if type(item.map) == "table" and item.map.mapID then
+		ok, done = pcall(api.RouteTo, item.map.mapID, item.map.x, item.map.y, item.map.name or Plain(item.text))
+	elseif item.kind == "quest" and item.id and api.RouteToQuest then
+		ok, done = pcall(api.RouteToQuest, item.id, Plain(item.text))
+	elseif VendorItem(item) and api.RouteToVendor then
+		ok, done = pcall(api.RouteToVendor, item.id)
+		if ok then return done end -- MapPal says what went wrong itself
+	end
+	if not (ok and done) and UIErrorsFrame then UIErrorsFrame:AddMessage("NotePal: can't find that on the map.", 1, 0.3, 0.3) end
+	return ok and done
+end
+
+-- Alt+click is "do the next step" everywhere in the Pals: a task with a spot or
+-- a quest maps the path (above); a craft task opens up into its materials:
+-- the in-between crafts you make yourself (bolts, bars) and the raw materials,
+-- added as tasks under it. Alt+click it again folds them back up.
+local function OwnRecipes()
+	local db = ns.db
+	return (db and db.recipes) or {}
+end
+local function CanBreak(item)
+	if not (item and item.kind == "craft" and item.id) then return false end
+	return ns.Smart.Recipes()[item.id] ~= nil
+end
+B.CanBreak = CanBreak
+
+local function BreakKey(item)
+	if not item.bid then item.bid = ("%d%03d"):format(time(), math.random(0, 999)) end
+	return "break:" .. item.bid .. ":"
+end
+
+-- -> steps { {id, items, depth} } deepest first, raw { [id] = count }
+function B.Breakdown(itemID, need)
+	local all, own = ns.Smart.Recipes(), OwnRecipes()
+	local steps, byId, raw = {}, {}, {}
+	local function Count(id) return ns.Track and ns.Track.ItemCount(id) or 0 end
+	local function Walk(id, crafts, depth, seen)
+		local rec = all[id]
+		for _, r in ipairs(rec.r) do
+			local rid, n = r[1], r[2] * crafts
+			local sub = depth < 5 and not seen[rid] and own[rid]
+			if sub then
+				local make = math.ceil(math.max(0, n - Count(rid)) / (sub.made or 1))
+				if make > 0 then
+					local s = byId[rid]
+					if not s then s = { id = rid, items = 0, depth = depth }; byId[rid] = s; steps[#steps + 1] = s end
+					s.items = s.items + make * (sub.made or 1)
+					s.depth = math.max(s.depth, depth)
+					seen[rid] = true
+					Walk(rid, make, depth + 1, seen)
+					seen[rid] = nil
+				end
+			else
+				raw[rid] = (raw[rid] or 0) + n
+			end
+		end
+	end
+	local rec = all[itemID]
+	if rec then Walk(itemID, math.ceil((need or 1) / (rec.made or 1)), 0, { [itemID] = true }) end
+	table.sort(steps, function(a, c) return a.depth > c.depth end)
+	return steps, raw
+end
+
+local function Words(id)
+	local _, link = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(id)
+	return link or ns.Smart.ItemName(id) or ("item " .. id)
+end
+
+function B.ToggleBreakdown(item)
+	if not CanBreak(item) then return false end
+	local prefix = BreakKey(item)
+	-- already open: fold it back up
+	local had = false
+	for i = #ns.db.items, 1, -1 do
+		local it = ns.db.items[i]
+		if it.key and type(it.key) == "string" and it.key:sub(1, #prefix) == prefix then
+			table.remove(ns.db.items, i)
+			had = true
+		end
+	end
+	if had then
+		item.broken = nil
+		ns.UpdateTracked(true)
+		return true
+	end
+	local steps, raw = B.Breakdown(item.id, item.need or 1)
+	if not item.group then item.group = Plain(item.text) end
+	local order = 0
+	local ids = {}
+	for id in pairs(raw) do ids[#ids + 1] = id end
+	table.sort(ids)
+	for _, id in ipairs(ids) do
+		order = order + 1
+		NotePalAPI.Set("NotePal", prefix .. "raw" .. id, { text = ("%d %s"):format(raw[id], Words(id)), group = item.group, order = order })
+	end
+	for _, s in ipairs(steps) do
+		order = order + 1
+		NotePalAPI.Set("NotePal", prefix .. "craft" .. s.id, { text = ("Craft %d %s"):format(s.items, ns.Smart.ItemName(s.id) or ("item " .. s.id)),
+			group = item.group, order = order })
+	end
+	item.order = order + 1
+	item.broken = true
+	ns.UpdateTracked(true)
+	return true
+end
+
+-- The one Alt+click rule: map the way when there's a place, else open up a craft.
+function B.AltClick(item)
+	if CanMap(item) then return B.MapPath(item) end
+	if CanBreak(item) then return B.ToggleBreakdown(item) end
+	return false
+end
+
 local function TaskTooltip(row)
 	local item = row.item
 	if not item then return end
@@ -69,6 +203,16 @@ local function TaskTooltip(row)
 		if item.source then GameTooltip:AddLine("Added by " .. item.source, 0.6, 0.6, 0.6) end
 		if item.where then
 			GameTooltip:AddLine("Reminds you when you're at " .. ns.Smart.PlaceLabel(item.where) .. ".", 0.6, 0.75, 0.85, true)
+		end
+		local vend = not (type(item.map) == "table" and item.map.mapID) and VendorItem(item)
+		local near = vend and type(MapPalAPI.NearestVendor) == "function" and select(2, pcall(MapPalAPI.NearestVendor, vend))
+		if type(near) == "table" and near.name then
+			GameTooltip:AddLine(("Nearest seller: %s%s, %s (%s)"):format(near.name, near.title and (" <" .. near.title .. ">") or "", near.zone or "?", near.far or "?"), 0.6, 0.75, 0.85, true)
+		end
+		if vend then GameTooltip:AddLine("Alt+click: map the path to the nearest seller (MapPal)", 0.5, 0.8, 1, true)
+		elseif CanMap(item) then GameTooltip:AddLine("Alt+click: map the path (MapPal)", 0.5, 0.8, 1, true)
+		elseif CanBreak(item) then
+			GameTooltip:AddLine(item.broken and "Alt+click: fold the materials back up" or "Alt+click: break it down into in-between crafts and raw materials", 0.5, 0.8, 1, true)
 		end
 		GameTooltip:AddLine("Click to change it. Hold the x on the right for 2 seconds to remove it.", 0.5, 0.5, 0.5, true)
 		if item.kind == "count" then GameTooltip:AddLine("Mouse wheel: count up or down.", 0.5, 0.5, 0.5, true) end
@@ -147,6 +291,10 @@ local function Row(i)
 	end)
 	r:SetScript("OnClick", function(self, mouse)
 		if mouse == "RightButton" then ns.ToggleMenu(self) return end
+		if IsAltKeyDown and IsAltKeyDown() and r.item and not r.head and not r.part and (CanMap(r.item) or CanBreak(r.item)) then
+			B.AltClick(r.item)
+			return
+		end
 		if IsModifiedClick and IsModifiedClick("CHATLINK") then
 			local id = r.part and r.part.id or (r.item and r.item.id and r.item.kind ~= "quest" and r.item.kind ~= "rep" and r.item.id)
 			local _, link = id and ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(id)
@@ -391,6 +539,7 @@ function B.Refresh()
 	end
 	board:SetHeight(y + 2)
 	if editor and editor:IsShown() then B.PlaceEditor() end
+	if B.ApplyTracker then B.ApplyTracker() end
 end
 
 ---------------------------------------------------------------------------
@@ -598,6 +747,34 @@ local function ShowAlert(text)
 end
 B.ShowAlert = ShowAlert
 
+-- Opening a vendor who sells something on your list (an item you still need):
+-- says so, with how many more you need. Reads the vendor's own goods, so it
+-- needs no other Pal.
+function B.CheckMerchant()
+	if not (ns.db and Cfg().merchantAlert ~= false and GetMerchantNumItems and GetMerchantItemLink) then return end
+	local want = {}
+	for _, item in ipairs(ns.db.items) do
+		if item.kind == "item" and item.id and not item.done and not item.met then
+			local have = item.prog and item.prog[1] or (ns.Track and ns.Track.ItemCount(item.id)) or 0
+			local more = (item.need or 1) - have
+			if more > 0 then want[item.id] = math.max(want[item.id] or 0, more) end
+		end
+	end
+	if not next(want) then return end
+	local hits = {}
+	for i = 1, GetMerchantNumItems() or 0 do
+		local link = GetMerchantItemLink(i)
+		local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+		if id and want[id] then
+			hits[#hits + 1] = ("%s (%d more)"):format(link, want[id])
+			want[id] = nil
+		end
+	end
+	if #hits == 0 then return end
+	ShowAlert("For your list, this vendor sells: " .. table.concat(hits, ", "))
+	return hits
+end
+
 -- Says so once each time you arrive somewhere a task is waiting for.
 function B.CheckPlaces()
 	if not ns.db then return end
@@ -614,15 +791,28 @@ end
 -- Building it
 ---------------------------------------------------------------------------
 
+-- Always pinned by its top-left corner, so the title stays put and the list
+-- grows downward as tasks come and go. (Dragging leaves the frame anchored by
+-- whichever side is nearest, e.g. its centre, and then every new row pushed
+-- the title up.)
 local function SavePos()
-	local point, _, rel, x, y = board:GetPoint(1)
-	Cfg().pos = { point, rel, x, y }
+	local l, t = board:GetLeft(), board:GetTop()
+	if not (l and t) then
+		local point, _, rel, x, y = board:GetPoint(1)
+		Cfg().pos = { point, rel, x, y }
+		return
+	end
+	board:ClearAllPoints()
+	board:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+	Cfg().pos = { "TOPLEFT", "BOTTOMLEFT", l, t }
 end
+B.SavePos = SavePos
 
 function B.ResetPosition()
 	Cfg().pos = nil
 	board:ClearAllPoints()
-	board:SetPoint("LEFT", UIParent, "LEFT", 40, 120)
+	board:SetPoint("TOPLEFT", UIParent, "LEFT", 40, 220)
+	SavePos()
 	Cfg().hidden = nil
 	B.Refresh()
 end
@@ -665,7 +855,7 @@ function B.Create()
 	if p and p[1] then
 		board:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
 	else
-		board:SetPoint("LEFT", UIParent, "LEFT", 40, 120)
+		board:SetPoint("TOPLEFT", UIParent, "LEFT", 40, 220)
 	end
 
 	title = CreateFrame("Button", nil, board)
@@ -687,6 +877,7 @@ function B.Create()
 	title:SetScript("OnDragStop", function()
 		board:StopMovingOrSizing()
 		SavePos()
+		B.ApplyTracker()
 	end)
 	title:SetScript("OnClick", function(self, mouse)
 		if board.dragged then board.dragged = nil return end
@@ -800,11 +991,58 @@ function B.Create()
 
 	HookLinks()
 	B.Refresh()
+	-- older saved spots (centre/left anchored): pin by the top-left from now on
+	if not (p and p[1] == "TOPLEFT" and p[2] == "BOTTOMLEFT") then SavePos() end
 end
 
 ---------------------------------------------------------------------------
 -- Events: places, recipes, reputation, combat
 ---------------------------------------------------------------------------
+
+---------------------------------------------------------------------------
+-- The game's own quest tracker. NotePal already shows your quests, so when the
+-- list sits on top of the tracker the tracker is hidden (setting: auto), or
+-- always / never. Only changed out of combat (its item buttons are secure).
+---------------------------------------------------------------------------
+local TRACKERS = { "ObjectiveTrackerFrame", "WatchFrame", "QuestWatchFrame" }
+local hooked = {}
+local wantHidden = false
+
+local function Overlaps(a, b)
+	local al, ar, at, ab = a:GetLeft(), a:GetRight(), a:GetTop(), a:GetBottom()
+	local bl, br, bt, bb = b:GetLeft(), b:GetRight(), b:GetTop(), b:GetBottom()
+	if not (al and ar and at and ab and bl and br and bt and bb) then return false end
+	local sa, sb = a:GetEffectiveScale() or 1, b:GetEffectiveScale() or 1
+	al, ar, at, ab = al * sa, ar * sa, at * sa, ab * sa
+	bl, br, bt, bb = bl * sb, br * sb, bt * sb, bb * sb
+	return al < br and bl < ar and ab < bt and bb < at
+end
+
+function B.TrackerMode() return Cfg().tracker or "auto" end
+
+function B.ApplyTracker()
+	if not board then return end
+	local mode = B.TrackerMode()
+	for _, name in ipairs(TRACKERS) do
+		local t = rawget(_G, name)
+		if t and t.Hide then
+			local hide = mode == "hide" or (mode == "auto" and board:IsShown() and not Cfg().collapsed and Overlaps(board, t))
+			if mode == "auto" and not hide and wantHidden then hide = false end
+			if not hooked[name] and hooksecurefunc then
+				hooked[name] = true
+				hooksecurefunc(t, "Show", function(self)
+					if wantHidden and not (InCombatLockdown and InCombatLockdown()) then self:Hide() end
+				end)
+			end
+			if not (InCombatLockdown and InCombatLockdown()) then
+				wantHidden = hide
+				if hide and t:IsShown() then t:Hide()
+				elseif not hide and not t:IsShown() and t.restoreMe then t:Show() end
+				t.restoreMe = hide or nil
+			end
+		end
+	end
+end
 
 -- Price watches read CashPal's latest price once a minute.
 local tick = CreateFrame("Frame")
@@ -845,12 +1083,14 @@ local function Soon(key, delay, fn)
 	end)
 end
 
-ev:SetScript("OnEvent", function(_, event)
+ev:SetScript("OnEvent", function(_, event, _, ok)
 	if not (ns.db and board) then return end
+	if event == "GET_ITEM_INFO_RECEIVED" and ok == false then return end -- an item that didn't load: nothing new
 	local spot = spotByEvent[event]
 	if spot then
 		ns.Smart.open[spot[1]] = spot[2]
 		B.CheckPlaces()
+		if event == "MERCHANT_SHOW" then Soon("merchant", 0.3, B.CheckMerchant) end
 	elseif ZONE_EVENTS[event] then
 		Soon("zone", 1.5, function()
 			ns.Smart.NotePlaces()
@@ -867,6 +1107,7 @@ ev:SetScript("OnEvent", function(_, event)
 		if Cfg().hideInCombat then B.Refresh() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		inCombat = false
+		B.ApplyTracker()
 		if Cfg().hideInCombat then B.Refresh() end
 	end
 end)

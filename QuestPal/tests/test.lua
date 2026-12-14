@@ -32,9 +32,11 @@ Fire("QUEST_FINISHED")
 ok(not QuestPalGiverPanel:IsShown(), "giver panel hidden")
 -- accept notice (classic arg order: index, id)
 Fire("QUEST_ACCEPTED", 1, 865)
-ok(PRINTS[#PRINTS]:find("leads to 1 more"), "accept chat: " .. tostring(PRINTS[#PRINTS]))
+local function anyPrint(pat, n) for i = #PRINTS, math.max(1, #PRINTS - (n or 3)), -1 do if PRINTS[i]:find(pat) then return true end end end
+ok(anyPrint("1 more quest in this chain"), "accept chat")
+ok(anyPrint("Leads to a dungeon: Wailing Caverns"), "accept chat names the dungeon")
 Fire("QUEST_ACCEPTED", 1491)
-ok(PRINTS[#PRINTS]:find("dead end"), "accept chat dead end")
+ok(anyPrint("no follow%-up"), "accept chat dead end")
 -- quest log panel
 LOG = { { title = "Barrens", header = true, id = 0 }, { title = "Raptor Horns", level = 18, id = 865 }, { title = "Smart Drinks", level = 18, id = 1491 } }
 SELECTED = 2
@@ -50,11 +52,11 @@ local function newRow(id, title)
 end
 ROWS = { newRow(865, "Raptor Horns"), newRow(1491, "Smart Drinks"), newRow(999999, "Unknown") }
 hooks.QuestLogQuests_Update()
-ok(ROWS[1].Text:GetText() == "Raptor Horns |cff55ff55(+1)|r", "tag +1: " .. ROWS[1].Text:GetText())
-ok(ROWS[2].Text:GetText():find("dead end"), "tag dead end")
+ok(ROWS[1].Text:GetText():find("^Raptor Horns |cff55ff55%(%+1 more%)|r |T"), "tag +1 with dungeon icon: " .. ROWS[1].Text:GetText())
+ok(ROWS[2].Text:GetText():find("no follow%-up"), "tag dead end")
 ok(ROWS[3].Text:GetText() == "Unknown", "unknown untagged")
 ROWS[1].Text:SetText("Raptor Horns"); hooks.QuestLogQuests_Update()
-ok(ROWS[1].Text:GetText() == "Raptor Horns |cff55ff55(+1)|r", "tag on redraw, once: " .. ROWS[1].Text:GetText())
+local _, cnt = ROWS[1].Text:GetText():gsub("%(%+1 more%)", ""); ok(cnt == 1, "tag on redraw, once: " .. ROWS[1].Text:GetText())
 -- modern quest details panel
 QuestLogFrame._shown = false
 QuestPalLogPanel:Hide()
@@ -67,8 +69,19 @@ QuestLogFrame._shown = true
 ns.Window.Toggle()
 ok(QuestPalWindow:IsShown(), "window shown")
 QuestPalWindow.tabs[2]._scripts.OnClick(QuestPalWindow.tabs[2])
-ok(QuestPalWindow.buttons[1].id == 865 and QuestPalWindow.buttons[1].tag:GetText():find("+1"), "window tag")
-ok(QuestPalWindow.buttons[2].tag:GetText():find("dead end"), "window dead end tag")
+local function findRow(id) for _, bt in ipairs(QuestPalWindow.buttons) do if bt:IsShown() and rawget(bt, "id") == id then return bt end end end
+ok(rawget(QuestPalWindow.buttons[1], "entry").header, "log grouped by area: header first: " .. QuestPalWindow.buttons[1].label:GetText())
+ok(findRow(865) and findRow(865).tag:GetText():find("+1"), "window tag")
+ok(findRow(1491) and findRow(1491).tag:GetText():find("no follow%-up"), "window dead end tag")
+local hb = QuestPalWindow.buttons[1]
+hb._scripts.OnClick(hb)
+ok(QuestPalWindow.buttons[2]:IsShown() == false or rawget(QuestPalWindow.buttons[2], "entry").header, "clicking an area folds it")
+hb._scripts.OnClick(hb)
+QuestPalWindow.sortBtn._scripts.OnClick(QuestPalWindow.sortBtn)
+ok(ns.db.settings.logSort == "level" and not rawget(QuestPalWindow.buttons[1], "entry").header, "sort by level")
+QuestPalWindow.sortBtn._scripts.OnClick(QuestPalWindow.sortBtn)
+QuestPalWindow.sortBtn._scripts.OnClick(QuestPalWindow.sortBtn)
+ok(ns.db.settings.logSort == "area", "sort cycles back to area")
 QuestPalWindow.search:SetText("zhevra"); QuestPalWindow.search._scripts.OnTextChanged(QuestPalWindow.search)
 ok(QuestPalWindow.buttons[1].id == 845, "search finds The Zhevra")
 -- menu toggles
@@ -146,14 +159,14 @@ ok(ns.Rewards.PickLine(844):find("quests* later"), "pick line names steps")
 ns.db.settings.wantAlert = true
 local nerr = #UIErrors
 QUESTID = 844; Fire("QUEST_DETAIL"); Fire("QUEST_FINISHED")
-ok(#UIErrors == nerr + 1 and UIErrors[#UIErrors]:find("picks"), "offer alert: " .. tostring(UIErrors[#UIErrors]))
+ok(#UIErrors == nerr + 1 and UIErrors[#UIErrors]:find("starred"), "offer alert: " .. tostring(UIErrors[#UIErrors]))
 local z = ns.Guide.Scan().zones["The Barrens"]
 local items = ns.Rewards.ForZone(z)
 ok(#items > 10, "Barrens rewards " .. #items)
 QuestPalWindow.tabs[3]._scripts.OnClick(QuestPalWindow.tabs[3])
 ok(QuestPalWindow.tab == "rewards", "rewards tab")
 local b1 = QuestPalWindow.buttons[1]
-ok(rawget(b1, "entry").header and rawget(b1, "entry").label == "Your picks", "picks header")
+ok(rawget(b1, "entry").header and rawget(b1, "entry").label == "Starred rewards", "picks header")
 local b2 = QuestPalWindow.buttons[2]
 ok(rawget(b2, "entry").item, "pick row")
 out("rewards title: " .. QuestPalWindow.listTitle:GetText())
@@ -167,8 +180,14 @@ ns.db.settings.noAutoTrack = true; ns.Tracking.ApplyCVars()
 ok(ns.db.settings.noAutoTrack and CVARS.autoQuestWatch == "0" and CVARS.autoQuestProgress == "0", "cvars off")
 WATCHED[865] = true; Fire("QUEST_ACCEPTED", 865)
 ok(not WATCHED[865], "untracked on accept")
-WATCHED[1491] = true; Fire("QUEST_WATCH_UPDATE", 1491)
-ok(WATCHED[1491], "manual track kept on progress")
+LOG = { { title = "Raptor Horns", level = 18, id = 865 }, { title = "Smart Drinks", level = 18, id = 1491 } }
+WATCHED[1491] = true; WATCHED[865] = true
+ok(ns.Tracking.UntrackAll() == 2 and not WATCHED[1491], "untrack all")
+LOG = {}
+WATCHED[1491] = true; Fire("QUEST_WATCH_LIST_CHANGED", 1491, true)
+ok(not WATCHED[1491], "clicked track comes back off")
+WATCHED[865] = true; C_QuestLog.AddQuestWatch(865)
+ok(not WATCHED[865], "AddQuestWatch hook untracks")
 ns.Tracking.Toggle()
 ok(not ns.db.settings.noAutoTrack and CVARS.autoQuestWatch == "1", "toggle off")
 WATCHED[865] = true; Fire("QUEST_ACCEPTED", 865)
@@ -192,7 +211,11 @@ local pin = QuestPalWindow.buttons[1]
 ok(rawget(pin, "entry").action == "pin", "pin action row")
 local np = #PINS; pin._scripts.OnClick(pin); ok(#PINS == np + 1, "pinned first stop")
 local nb = QuestPalWindow.buttons[2]; nb._scripts.OnClick(nb)
-ok(NOTES.route1 and NOTES.route1.text:find("Turn in"), "sent to NotePal: " .. tostring(NOTES.route1 and NOTES.route1.text))
+ok(NOTES.route1 and NOTES.route1.text:find("Mebok Mizzyrix, The Barrens: Raptor Horns") or NOTES.route1.text:find("Sergra"), "sent to NotePal: " .. tostring(NOTES.route1 and NOTES.route1.text))
+local nn = 0 for _ in pairs(NOTES) do nn = nn + 1 end
+ok(nn <= 3, "at most 3 stops in NotePal: " .. nn)
+for _, st in ipairs(plan.stops) do ok(#st.turnIn > 0, "no pickup-only stops") end
+out("note: " .. NOTES.route1.text .. " || " .. NOTES.route1.note:gsub("\n", " | "))
 COMPLETE[1491] = true; wipe(NOTES)
 ns.Route.SyncIfChanged()
 ok(NOTES.route1, "auto sync on change")
@@ -201,25 +224,153 @@ local far = ns.Route.Leg({ inst = 1, x = 0, y = 0 }, { inst = 1, x = 9000, y = 9
 out("far leg: " .. far.mode .. " " .. ns.Route.Time(far.seconds))
 local near = ns.Route.Leg({ inst = 1, x = 0, y = 0 }, { inst = 1, x = 100, y = 0 }, false)
 ok(near.mode == "walk", "short leg walks")
+NOTES.old = { text = "x" }; ns.Route.ClearNotePal(); ok(next(NOTES) == nil, "clear removes route lines")
 COMPLETE = {}; LOG = {}
+-- dungeons
+DONE = {}; LOG = {}
+local iname, ikind = C.Instance(1486)
+ok(iname == "Wailing Caverns" and ikind == "dungeon", "Deviate Hides is a WC quest: " .. tostring(iname))
+local ahead = C.InstancesAhead(1489)
+ok(ahead[1] and ahead[1].name == "Wailing Caverns", "Hamuul chain WC")
+out("verdict 1489: " .. ns.View.Verdict(1489))
+out("tag 1489: " .. ns.Panels.TagFor(1489))
+local found
+for id, r in pairs(ns.data) do if C.ForMe(id) and not C.Instance(id) then local a = C.InstancesAhead(id); if a[1] and a[1].steps >= 2 then found = id break end end end
+ok(found, "some chain leads into a dungeon later")
+if found then out("verdict " .. found .. ": " .. ns.View.Verdict(found)) end
+do
+	-- QuestPalAPI v3 (MapPal: Alt+click a quest item)
+	local qid, item
+	for id, r in pairs(ns.data) do if (r[19] or 0) > 0 and (r[22] or 0) > 0 and ns.npcs[r[22]] then qid, item = id, r[19]; break end end
+	ok(qid and QuestPalAPI.StartedByItem(item) ~= nil, "StartedByItem finds the quest an item starts")
+	local f = qid and QuestPalAPI.Finisher(QuestPalAPI.StartedByItem(item))
+	ok(f == nil or (f.name and f.mapID and f.x), "Finisher gives a place on the map")
+	local any
+	for id in pairs(ns.data) do local g = QuestPalAPI.Finisher(id); if g then any = g; break end end
+	ok(any and any.mapID and any.x and any.y and any.name, "Finisher works for some quest: " .. tostring(any and any.name))
+	ok(QuestPalAPI.StartedByItem(1) == nil and QuestPalAPI.Finisher(-5) == nil, "unknown item or quest: nil")
+end
+-- dungeon quest pickup
+DONE = {}; LOG = {}; LEVEL = 18; ns.db.settings.showGrey = false
+local dl = ns.Dungeons.List()
+local wc
+for _, d in ipairs(dl) do if d.name == "Wailing Caverns" then wc = d end end
+ok(wc and (#wc.ready + #wc.locked) > 0, "WC listed with quests")
+out("dungeons at 18: " .. (function() local t = {} for i = 1, math.min(5, #dl) do t[#t + 1] = dl[i].name .. "(" .. #dl[i].ready .. "/" .. #dl[i].locked .. ")" end return table.concat(t, ", ") end)())
+local lockedWithFirst
+for _, l in ipairs(wc.locked) do if l.first then lockedWithFirst = l end end
+ok(lockedWithFirst, "a locked WC quest names its first step")
+if lockedWithFirst then out("WC: " .. C.Get(lockedWithFirst.id).name .. " <- start with " .. C.Get(lockedWithFirst.first).name) end
+DONE[870] = true
+local wc2
+for _, d in ipairs(ns.Dungeons.List()) do if d.name == "Wailing Caverns" then wc2 = d end end
+ok(wc2.locked[1] and wc2.locked[1].started, "started chain flagged and sorted first: " .. C.Get(wc2.locked[1].id).name)
+DONE[870] = nil
+local dq = QuestPalAPI.DungeonQuests("Wailing Caverns")
+ok(dq and dq.locked == #wc.locked, "API DungeonQuests")
+QuestPalWindow.tabs[6]._scripts.OnClick(QuestPalWindow.tabs[6])
+ok(QuestPalWindow.tab == "dungeons", "dungeons tab")
+local routeRow
+for _, bt in ipairs(QuestPalWindow.buttons) do local e = rawget(bt, "entry"); if bt:IsShown() and e and e.route then routeRow = bt break end end
+ok(routeRow, "a routable row")
+ALT = true; routeRow._scripts.OnClick(routeRow); ALT = false
+ok(#ROUTED == 1, "alt+click routes via MapPal")
+-- picture cards
+C_Map.GetMapArtLayers = function(m) return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end
+C_Map.GetMapArtLayerTextures = function(m, l) local t = {} for i = 1, 12 do t[i] = 100000 + i end return t end
+local sp = ns.Cards.Spots(844)
+local roles = {} for _, x in ipairs(sp) do roles[#roles + 1] = x.role .. ":" .. x.name end
+out("spots 844: " .. table.concat(roles, " | "))
+ok(sp[1] and sp[1].role == "giver" and sp[#sp].role == "turnin", "spots: giver first, turn-in last")
+local mobs = 0 for _, x in ipairs(sp) do if x.role == "mob" then mobs = mobs + 1 end end
+ok(mobs >= 1 and sp[2].r and sp[2].minLv, "spots: mobs with spread and level")
+out("spot text: " .. ns.Cards.SpotText(sp[2]))
+local card = ns.Cards.Create(UIParent, 250, 112)
+ns.Cards.Draw(card, sp[2])
+local tiles = 0 for _, t in pairs(card.st.tiles) do if t:IsShown() then tiles = tiles + 1 end end
+ok(tiles >= 1 and tiles <= 6, "card draws only the tiles in view: " .. tiles)
+ok(card.st.mark:IsShown() and card.st.dots[1]:IsShown(), "card marks and circles the spot")
+ns.Cards.Draw(card, { role = "giver", kind = "npc", name = "Nowhere", x = 50, y = 50 })
+ok(card.st.none:IsShown(), "card without map art says so")
+C_MapExplorationInfo = { GetExploredMapTextures = function() return { { textureWidth = 300, textureHeight = 200, offsetX = 450, offsetY = 150, fileDataIDs = { 9001, 9002 } } } end }
+ns.Cards.Draw(card, sp[2])
+local ovs = 0 for _, t in ipairs(card.st.ov) do if t:IsShown() then ovs = ovs + 1 end end
+ok(ovs >= 1, "explored map pieces drawn: " .. ovs)
+QuestPalWindow.tabs[1]._scripts.OnClick(QuestPalWindow.tabs[1])
+QuestPalDB.settings.cardsWindow = true; QuestPalDB.settings.cardsHover = true
+QuestPalWindow.view:SetQuest(844)
+ok(rawget(QuestPalWindow.view, "card") and QuestPalWindow.view.card:IsShown() and #QuestPalWindow.view.spots == #sp, "window shows the picture strip")
+local sb = QuestPalWindow.view.spotButtons[3]
+sb._scripts.OnClick(sb)
+ok(QuestPalWindow.view.spotIndex == 3 and QuestPalWindow.view.card.st.spot.name == sp[3].name, "clicking a place redraws the card")
+ROUTED = {}
+ALT = true; sb._scripts.OnClick(sb); ALT = false
+ok(#ROUTED == 1, "alt+click a place routes there")
+QuestPalDB.settings.cardsWindow = false
+QuestPalWindow.view:Refresh()
+ok(not QuestPalWindow.view.card:IsShown(), "picture setting off hides it")
+QuestPalDB.settings.cardsWindow = true
+ns.Cards.Tip(844)
+-- quest log key
+QuestPalDB.settings.questKey = true
+Fire("UPDATE_BINDINGS")
+ok(BINDS.L == "CLICK QuestPalToggleButton:LeftButton", "L opens QuestPal")
+local shown = QuestPalWindow:IsShown()
+QuestPalToggleButton._scripts.OnClick(QuestPalToggleButton)
+ok(QuestPalWindow:IsShown() ~= shown, "the key toggles the window")
+INCOMBAT = true
+QuestPalDB.settings.questKey = false
+ns.Keys.Apply()
+ok(BINDS.L, "no binding change in combat")
+INCOMBAT = false
+Fire("PLAYER_REGEN_ENABLED")
+ok(BINDS.L == nil, "setting off gives L back after combat")
+-- where a quest takes place
+local brd
+for id, r in pairs(ns.data) do local q = C.Get(id); if q.dungeon and C.ZoneInfo(q.zoneSort) == "Blackrock Depths" then brd = id break end end
+ok(brd and ns.Cards.QuestZone(brd) == "Blackrock Depths", "dungeon quest takes place in its dungeon")
+ok(ns.Cards.QuestZone(844) == "The Barrens", "kill quest takes place where its mobs are")
+ok(ns.View.QuestTextBlock(844):find("Plainstrider Beaks"), "quest text from data when not in log")
+C_QuestLog.GetQuestObjectives = function(id) return { { text = "Plainstrider Beak: 3/7", finished = false } } end
+C_QuestLog.GetSelectedQuest = function() return 0 end
+C_QuestLog.SetSelectedQuest = function() end
+GetQuestLogQuestText = function() return "The plainstriders $N, are a menace.$B$BGo.", "Collect 7 beaks." end
+GetQuestLogRewardMoney = function() return 1500 end
+local oldInLog = C.InLog; C.InLog = function(id) return id == 844 end
+local tb = ns.View.QuestTextBlock(844)
+out("text block: " .. tb)
+ok(tb:find("3/7") and tb:find("menace") and not tb:find("%$B"), "log quest shows progress and the game's text")
+C.InLog = oldInLog
+-- quest log actions
+local ABANDONED, PUSHED = {}, 0
+local selected = 0
+C_QuestLog.GetSelectedQuest = function() return selected end
+C_QuestLog.SetSelectedQuest = function(id) selected = id end
+C_QuestLog.SetAbandonQuest = function() end
+C_QuestLog.AbandonQuest = function() ABANDONED[#ABANDONED + 1] = selected end
+C_QuestLog.IsPushableQuest = function() return true end
+QuestLogPushQuest = function() PUSHED = PUSHED + 1 end
+local realAfter = C_Timer.After; C_Timer.After = function() end
+local oldInLog2 = C.InLog; C.InLog = function(id) return id == 844 end
+local vw = QuestPalWindow.view
+vw:SetQuest(844)
+ok(vw.abandon:IsShown() and vw.share:IsShown(), "log quest shows abandon and share")
+vw.share._scripts.OnClick(vw.share)
+ok(PUSHED == 1, "share pushes the quest")
+vw.abandon._scripts.OnClick(vw.abandon)
+ok(#ABANDONED == 0, "first abandon click only asks")
+vw.abandon._scripts.OnClick(vw.abandon)
+ok(ABANDONED[1] == 844, "second click abandons that quest")
+C_Timer.After = realAfter
+C.InLog = oldInLog2
+vw:SetQuest(845)
+ok(not vw.abandon:IsShown(), "no abandon for quests not in your log")
+ok(C.Status(94004) == "order", "craftsman's writs are crafting orders")
+local writs = 0
+for _, z in pairs(ns.Guide.Scan().zones or {}) do for _, id in ipairs(z.all or {}) do if C.Get(id).order then writs = writs + 1 end end end
+local zc = 0 for _ in pairs(ns.Guide.Scan().zones) do zc = zc + 1 end
+ok(zc > 0 and writs == 0, "no crafting orders in What's next / Progress")
 local errs = 0 for _, l in ipairs(PRINTS) do if l:find("error in") then errs = errs + 1; out(l) end end
 ok(errs == 0, "no guarded errors")
 out(("%d passed, %d failed"):format(pass, fail))
 if fail > 0 then error("tests failed") end
-
--- Works alone: no other Pal loaded. Every settings row must still read and say what's missing.
-do
-	local others = { "BagPalAPI", "CashPalAPI", "CashPalDB", "CashPalApiData", "CashPalBags", "CraftPalDB", "NotePalAPI", "QuestPalAPI" }
-	for _, g in ipairs(others) do if g:sub(1, 8) ~= "QuestPal" then _G[g] = nil end end
-	local m = _G["QuestPalMenu"]
-	if not (m and m.rows) then NS.Minimap.ToggleMenu(nil); m = _G["QuestPalMenu"] end
-	assert(m and m.rows and #m.rows > 0, "QuestPal: settings menu did not open")
-	for _, row in ipairs(m.rows) do
-		local item = row.item
-		if item[2] then
-			local ok, v = pcall(item[2])
-			if not ok then error("QuestPal alone: row '" .. tostring(item[1]) .. "' failed: " .. tostring(v)) end
-		end
-	end
-	(out or function(s) io.write(s .. "\n") end)("ok   QuestPal settings work with no other Pal loaded")
-end

@@ -12,68 +12,72 @@ ns.Window = W
 local ROWS, ROW_H, MAXCOLS = 15, 22, 8
 local SLIM = 0.15 -- a return under 15% is flagged as slim
 
+local MONEY = (ns.Kit and ns.Kit.MONEY_W or 108) + 10 -- a money column: gold, silver, copper lined up
 local PAGES = {
 	{
 		key = "flips", tab = "Flips",
-		blurb = "Cheap listings of items that sell every day. Buy them, then relist at the price shown.",
-		cols = { -- key, title, width, justify, tooltip
-			{ "item", "Item", 210, "LEFT", "Click a row to see its price chart." },
-			{ "conf", "Confidence", 92, "LEFT", "Chance it sells at break-even or better within about 2 days, from testing on past auction data." },
-			{ "profit", "Profit", 82, "RIGHT", "What you keep once everything sells at the relist price, after the 5% auction house cut." },
-			{ "roi", "Return", 70, "RIGHT", "Profit as a share of what you spend. Under 15% is marked slim: one undercut can eat it." },
-			{ "buy", "Buy", 170, "RIGHT", "How many to buy, and the most to pay for one. \"all 89\" means every listing at or under that price; \"89 of 480\" means ResellPal stops short on purpose: hover the row to see why." },
-			{ "relist", "Relist at", 82, "RIGHT", "Price each to list them at." },
-			{ "perDay", "Sells/day", 70, "RIGHT", "How many sell a day." },
+		blurb = "Items that sell every day, listed cheap right now. Buy them and relist at the price shown.",
+		cols = { -- key, title, width, justify, tooltip, "money"
+			{ "item", "Item", 200, "LEFT", "Click a row for its price chart." },
+			{ "conf", "Confidence", 90, "LEFT", "How likely it sells at break-even or better within 2 days, from tests on past auctions." },
+			{ "buy", "Buy", 70, "RIGHT", "How many to buy. \"all 89\": every listing up to the price. \"89 of 480\": ResellPal stops short on purpose (hover the row)." },
+			{ "maxPrice", "Pay up to", MONEY, "RIGHT", "The most to pay for one.", "money" },
+			{ "relist", "Relist at", MONEY, "RIGHT", "What to list each one at.", "money" },
+			{ "profit", "Profit", MONEY, "RIGHT", "What you keep once they all sell, after the 5% cut. Grey when it's slim (under 15% of what you spend).", "money" },
+			{ "perDay", "Sells/day", 62, "RIGHT", "How many sell a day." },
 		},
-		sorts = { conf = true, profit = true, roi = true, perDay = true },
+		sorts = { conf = true, profit = true, perDay = true },
 	},
 	{
 		key = "gear", tab = "Gear deals",
-		blurb = "Gear listed far under what its exact suffix (of the Bear, of Spirit...) sells for, often posted at the game's suggested price.",
+		blurb = "Gear listed under what its exact suffix (of the Bear, of Spirit...) sells for.",
 		cols = {
-			{ "item", "Item", 210, "LEFT", "The exact suffix. Click a row for its sales this week and a button to search the auction house." },
-			{ "conf", "Confidence", 92, "LEFT", "Chance it resells at break-even or better within about 4 days, from testing on past gear deals. Gear is riskier: the best score about 60%." },
-			{ "profit", "Profit", 82, "RIGHT", "What you keep once it sells at the relist price, after the 5% cut." },
-			{ "roi", "Return", 70, "RIGHT", "Profit as a share of what you spend. Under 15% is marked slim." },
-			{ "buy", "Buy", 170, "RIGHT", "How many to buy, and the most to pay for one. \"all 89\" means every listing at or under that price; \"89 of 480\" means ResellPal stops short on purpose: hover the row to see why." },
-			{ "relist", "Relist at", 82, "RIGHT", "Price each to list them at." },
-			{ "sold", "Sold/week", 70, "RIGHT", "How many of this exact suffix sell a week (scaled up from the hours the price updater watched)." },
+			{ "item", "Item", 200, "LEFT", "Click a row for this suffix's sales." },
+			{ "conf", "Confidence", 90, "LEFT", "How likely it resells at break-even or better within 4 days. Gear is riskier: the best score about 60%." },
+			{ "buy", "Buy", 70, "RIGHT", "How many to buy." },
+			{ "maxPrice", "Pay up to", MONEY, "RIGHT", "The most to pay for one.", "money" },
+			{ "relist", "Relist at", MONEY, "RIGHT", "What to list it at.", "money" },
+			{ "profit", "Profit", MONEY, "RIGHT", "What you keep once it sells, after the 5% cut.", "money" },
+			{ "sold", "Sold/week", 62, "RIGHT", "How many of this suffix sell a week." },
 		},
-		sorts = { conf = true, profit = true, roi = true, sold = true },
+		sorts = { conf = true, profit = true, sold = true },
 	},
 	{
 		key = "movers", tab = "Movers",
-		blurb = "What things sold for, and how that moved. Green went up, red went down. Click a row for its chart.",
+		blurb = "What things sold for, and how that changed. Click a row for its chart.",
 		cols = {
-			{ "item", "Item", 230, "LEFT", "Click a row to see its price chart." },
-			{ "cur", "Sold at", 90, "RIGHT", "The middle price it actually sold for on its latest day of sales. Grey when there were no sales to go by and this is the middle listing price instead." },
-			{ "d1", "1 day", 70, "RIGHT", "Change in sold price against the day before. x2.5 means 2.5 times the price." },
-			{ "d7", "1 week", 70, "RIGHT", "Change in sold price against a week ago. x2.5 means 2.5 times the price." },
-			{ "dOld", "~3 weeks", 70, "RIGHT", "Change in sold price against the oldest day on record, up to 3 weeks ago." },
-			{ "low", "Lowest", 90, "RIGHT", "The cheapest listing now." },
-			{ "perDay", "Sells/day", 70, "RIGHT", "How many sold a day over the last 7 days." },
-			{ "raid", "Raid", 50, "CENTER", "Raiders use it up every week (flasks, potions, elixirs, food, their herbs)." },
+			{ "item", "Item", 210, "LEFT", "Click a row for its price chart." },
+			{ "cur", "Sold at", MONEY, "RIGHT", "The middle price it sold for on its latest day. Grey: no sales, so the middle listing instead.", "money" },
+			{ "d1", "1 day", 62, "RIGHT", "Change against the day before. x2.5 means 2.5 times the price." },
+			{ "d7", "1 week", 62, "RIGHT", "Change against a week ago." },
+			{ "dOld", "3 weeks", 62, "RIGHT", "Change against the oldest day on record, up to 3 weeks ago." },
+			{ "low", "Cheapest", MONEY, "RIGHT", "The cheapest listing now.", "money" },
+			{ "perDay", "Sells/day", 62, "RIGHT", "How many sold a day this week." },
+			{ "raid", "Raid", 44, "CENTER", "Raiders use it up every week." },
 		},
 		sorts = { cur = true, d1 = true, d7 = true, dOld = true, perDay = true },
 	},
 	{
 		key = "sell", tab = "Sell",
-		blurb = "What's in your bags and what to post it at. At the auction house's Sell tab, ResellPal also shows this price with a button to use it.",
+		blurb = "What's in your bags and what to post it at. The auction house's Sell tab shows the same price.",
 		cols = {
-			{ "item", "Item", 210, "LEFT", "Click a row to see its price chart." },
-			{ "have", "You have", 70, "RIGHT", "How many are in your bags." },
-			{ "price", "Post at", 90, "RIGHT", "The price to post one at: just under the cheapest listing, never above what it usually sells for." },
-			{ "low", "Lowest now", 90, "RIGHT", "The cheapest listing now (from your scan or search, else the hourly fetch)." },
-			{ "usual", "Usually sells", 90, "RIGHT", "What it usually sold for this week." },
-			{ "perDay", "Sells/day", 70, "RIGHT", "How many sell a day." },
-			{ "word", "Advice", 70, "CENTER", "Post: go ahead. Hold: prices are low or falling now. Vendor: the vendor pays more. Hover a row for why." },
-			{ "value", "Worth", 86, "RIGHT", "What all of yours would bring at the post price, after the 5% cut." },
+			{ "item", "Item", 200, "LEFT", "Click a row for its price chart." },
+			{ "have", "Have", 50, "RIGHT", "How many are in your bags." },
+			{ "word", "Advice", 62, "CENTER", "Post: go ahead. Hold: prices are low or falling. Vendor: the vendor pays more." },
+			{ "price", "Post at", MONEY, "RIGHT", "Just under the cheapest listing, never above what it usually sells for.", "money" },
+			{ "usual", "Usually sells", MONEY, "RIGHT", "What it usually sold for this week.", "money" },
+			{ "value", "Worth", MONEY, "RIGHT", "What all of yours bring at the post price, after the 5% cut.", "money" },
+			{ "perDay", "Sells/day", 62, "RIGHT", "How many sell a day." },
 		},
 		sorts = { have = true, price = true, perDay = true, value = true },
 	},
 }
 local BY_KEY = {}
-for i, p in ipairs(PAGES) do p.index = i; BY_KEY[p.key] = p end
+for i, p in ipairs(PAGES) do
+	p.index = i; BY_KEY[p.key] = p
+	p.colIndex = {}
+	for j, c in ipairs(p.cols) do p.colIndex[c[1]] = j end
+end
 
 local frame, rows, list, offset = nil, {}, {}, 0
 
@@ -252,20 +256,22 @@ end
 
 local GREEN, ORANGE, RED, GREY = "|cff40ff40", "|cffffa040", "|cffff5050", "|cff9d9d9d"
 
+local Kit = ns.Kit
 local function StatusText()
 	local d = ResellPalData
 	if S.CheckStuck then S.CheckStuck() end
-	if (S.busy and not S.quiet) or S.requested then return "|cffffd100Scanning the auction house...|r" end
-	if S.live then return GREEN .. "Live:|r listings from your scan " .. U.Ago(U.Now() - S.live.t) end
+	if S.requested and not S.busy then return Kit.Color("gold", "Waiting for the auction house scan...") end
+	if S.progress then return Kit.Color("gold", ("Reading the scan... %d%%"):format(math.floor(S.progress * 100))) .. Kit.Color("grey", "  prices change as it reads") end
+	if S.live then return Kit.Fact(Kit.Color("good", "Live"), "your scan, " .. U.Ago(U.Now() - S.live.t), "label") end
 	if not d then
 		local got, n, who = ns.Share and ns.Share.Receiving()
-		if got then return ("|cffffd100Getting sales numbers from %s (guild): %d%%|r"):format(who, math.floor(got * 100 / math.max(1, n))) end
-		return RED .. "No sales numbers yet.|r They come from a guildie running ResellPal, or from the price updater on a PC."
+		if got then return Kit.Color("gold", ("Getting sales numbers from %s... %d%%"):format(who, math.floor(got * 100 / math.max(1, n)))) end
+		return Kit.Color("bad", "No sales numbers yet.") .. Kit.Color("grey", "  A guildie with ResellPal or the price updater sends them.")
 	end
 	if d.shared then
-		return ORANGE .. "Sales numbers from " .. tostring(d.from) .. " (guild), " .. U.Ago(U.Now() - d.t) .. ".|r Scan at the auction house for live listings."
+		return Kit.Fact(Kit.Color("gold", "Guild prices"), "from " .. tostring(d.from) .. ", " .. U.Ago(U.Now() - d.t), "label") .. Kit.Color("grey", "  Scan at the auction house for live prices.")
 	end
-	return ORANGE .. "Listings from the hourly update, " .. U.Ago(U.Now() - d.t) .. ".|r Cheap ones may be gone: scan at the auction house for live listings."
+	return Kit.Fact(Kit.Color("gold", "Hourly prices"), U.Ago(U.Now() - d.t), "label") .. Kit.Color("grey", "  Cheap ones may be gone: scan at the auction house.")
 end
 
 local function Pct(v)
@@ -284,18 +290,12 @@ local function ConfText(c)
 	return ("|cff%02x%02x%02x%d%%  %s|r"):format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255), math.floor(c * 100 + 0.5), word)
 end
 
-local function ReturnText(roi)
-	local p = math.floor(roi * 100 + 0.5)
-	if roi < SLIM then return ORANGE .. p .. "% slim|r" end
-	return p .. "%"
-end
-
 local function VariantName(r)
 	local str = r.link or F.VariantString(r.key)
 	local name, _, quality = U.GetItemInfo(str or r.id)
 	if name then U.SavedName(r.key, name, quality) else name, quality = U.SavedName(r.key) end
 	if not name then
-		if str and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, str) end
+		if str then PalTip.Ask(str) end -- once a minute at most: this list repaints every second
 		local base, q, _, loaded = U.Item(r.id)
 		if not loaded then return GREY .. "Loading name...|r", q end
 		return base, q
@@ -342,11 +342,14 @@ end
 -- Why a deal buys fewer than are listed at its price.
 local function LimitText(p)
 	if p.limit == "gold" then return "Stops at what your gold covers (Settings: Budget)." end
-	if p.limit == "profit" then return "Stops here: buying more would mean relisting cheaper, for less profit overall." end
+	if p.limit == "profit" then return "Buying more would mean relisting cheaper, for less profit." end
 	local days = Set().days
 	local share = days == 0.25 and "a quarter of a day's" or (days == 0.5 and "half a day's" or (days == 1 and "a day's" or (days .. " days'")))
-	return ("Stops at %s sales (%d), so they resell fast. In tests, buying more than that sold far less surely. Change it in Settings: Buy at most."):format(share, p.cap or p.units)
+	return ("Stops at %s sales (%d) so they resell fast. Change it in Settings: Buy at most."):format(share, p.cap or p.units)
 end
+
+local function Line(label, value) GameTooltip:AddDoubleLine(label, value, 0.8, 0.8, 0.8, 1, 1, 1) end
+local function Grey(text) GameTooltip:AddLine(text, 0.62, 0.62, 0.62, true) end
 
 local function ShowRowTip(row)
 	local r = row.data
@@ -357,118 +360,105 @@ local function ShowRowTip(row)
 		if GameTooltip.SetItemByID then GameTooltip:SetItemByID(r.id) else GameTooltip:SetText(U.Item(r.id)) end
 	end
 	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine("ResellPal", 1, 0.82, 0)
 	if r.plan then
 		local p = r.plan
-		GameTooltip:AddLine("ResellPal", 1, 0.82, 0)
-		if p.limit then
-			GameTooltip:AddDoubleLine("Buy", ("%d of the %d listed at or under %s"):format(p.units, p.avail, U.Money(p.maxPrice)), 1, 1, 1, 1, 1, 1)
-			GameTooltip:AddLine(LimitText(p), 1, 0.82, 0, true)
-		else
-			GameTooltip:AddDoubleLine("Buy", ("all %d listed at or under %s"):format(p.units, U.Money(p.maxPrice)), 1, 1, 1, 1, 1, 1)
-		end
-		GameTooltip:AddDoubleLine("You spend", U.Money(p.cost), 1, 1, 1, 1, 1, 1)
-		GameTooltip:AddDoubleLine("Relist at", U.Money(p.relist) .. " each", 1, 1, 1, 1, 1, 1)
-		GameTooltip:AddDoubleLine("Break-even", U.Money(r.why.breakeven) .. " each", 1, 1, 1, 1, 1, 1)
-		GameTooltip:AddDoubleLine("Profit if all sell", ("%s (%s)"):format(U.Money(p.profit), ReturnText(r.roi)), 1, 1, 1, 1, 1, 1)
+		Line("Buy", (p.limit and ("%d of %d"):format(p.units, p.avail) or ("all %d"):format(p.units)) .. ", up to " .. U.Money(p.maxPrice))
+		if p.limit then GameTooltip:AddLine(LimitText(p), 1, 0.82, 0, true) end
+		Line("You spend", U.Money(p.cost))
+		Line("Relist at", U.Money(p.relist))
+		Line("Break-even", U.Money(r.why.breakeven))
+		Line("Profit", U.Money(p.profit) .. (r.roi < SLIM and Kit.Color("grey", "  slim") or ""))
 		GameTooltip:AddLine(" ")
 		local word, cr, cg, cb = F.ConfidenceWord(r.conf)
-		GameTooltip:AddLine(("Confidence: %d%% (%s)"):format(math.floor(r.conf * 100 + 0.5), word), cr, cg, cb)
-		GameTooltip:AddLine(("In tests on past auction data, about %d in 10 deals like this sold at break-even or better within %s.")
-			:format(math.floor(r.conf * 10 + 0.5), r.key and "4 days" or "2 days"), 0.8, 0.8, 0.8, true)
+		GameTooltip:AddLine(("Confidence %d%%: %s"):format(math.floor(r.conf * 100 + 0.5), word), cr, cg, cb)
+		Grey(("About %d in 10 deals like this sold at break-even or better within %s."):format(math.floor(r.conf * 10 + 0.5), r.key and "4 days" or "2 days"))
 		for _, line in ipairs(Reasons(r)) do GameTooltip:AddLine(line, 1, 1, 1, true) end
-		if r.key then GameTooltip:AddLine("Gear resells far less surely than potions and herbs: in tests the best gear deals sold about 6 times in 10.", 0.8, 0.8, 0.8, true) end
 		local c = S.checked[r.key or r.id]
 		if c and (not S.live or c.t >= S.live.t) then
-			GameTooltip:AddLine(("Checked against your search %s: still listed."):format(U.Ago(U.Now() - c.t)), 0.25, 1, 0.25, true)
+			GameTooltip:AddLine(Kit.Badge("best", "Still listed") .. Kit.Color("grey", " (your search, " .. U.Ago(U.Now() - c.t) .. ")"))
 		elseif not S.live then
-			GameTooltip:AddLine(("These listings are from the hourly update, %s. Click the row and search to check: a deal that's gone drops off the list."):format(U.Ago(U.Now() - (ResellPalData and ResellPalData.t or 0))), 1, 0.63, 0.25, true)
+			GameTooltip:AddLine("From the hourly update: search to check it's still there.", 1, 0.63, 0.25, true)
 		end
+	elseif r.a then
+		Line("Post at", U.Money(r.price))
+		if r.a.net then Line("You get, after the cut", U.Money(r.a.net)) end
+		Line("Cheapest now", U.Money(r.low))
+		for _, n in ipairs(r.a.notes) do GameTooltip:AddLine((n.good and (GREEN .. "+ ") or (ORANGE .. "- ")) .. n.text .. "|r", 1, 1, 1, true) end
 	else
-		if r.a then
-			GameTooltip:AddLine("ResellPal: selling", 1, 0.82, 0)
-			GameTooltip:AddDoubleLine("Post one at", U.Money(r.price), 1, 1, 1, 1, 1, 1)
-			if r.a.net then GameTooltip:AddDoubleLine("You get after the cut", U.Money(r.a.net), 1, 1, 1, 1, 1, 1) end
-			GameTooltip:AddDoubleLine("Usually sells for", U.Money(r.usual), 1, 1, 1, 1, 1, 1)
-			for _, n in ipairs(r.a.notes) do GameTooltip:AddLine((n.good and (GREEN .. "+ ") or (ORANGE .. "- ")) .. n.text .. "|r", 1, 1, 1, true) end
-			GameTooltip:AddLine(" ")
-			GameTooltip:AddLine("Click: its price chart.", 0.6, 0.6, 0.6, true)
-			GameTooltip:Show()
-			return
-		end
 		local st, t = r.st, r.t
-		GameTooltip:AddLine("ResellPal", 1, 0.82, 0)
-		GameTooltip:AddDoubleLine("Listed at now", U.Money(t.cur), 1, 1, 1, 1, 1, 1)
-		if t.week > 0 then GameTooltip:AddDoubleLine("A week ago", U.Money(t.week), 1, 1, 1, 1, 1, 1) end
-		if t.old > 0 then GameTooltip:AddDoubleLine(("%d days ago"):format(t.oldAge), U.Money(t.old), 1, 1, 1, 1, 1, 1) end
-		GameTooltip:AddDoubleLine("Sold this week", ("%.0f a day, middle price %s"):format(st.perDay7, U.Money(st.usual7)), 1, 1, 1, 1, 1, 1)
+		Line(r.listedOnly and "Listed at now" or "Sold at now", U.Money(t.cur))
+		if t.d7 then Line("A week ago", U.Money(t.cur / (1 + t.d7))) end
+		Line("Sells a day", ("%.0f"):format(st.perDay7))
 	end
 	local have = U.Count(r.id)
-	if have > 0 then GameTooltip:AddDoubleLine("You have", have, 1, 1, 1, 1, 1, 1) end
+	if have > 0 and not r.a then Line("You have", have) end
 	GameTooltip:AddLine(" ")
-	GameTooltip:AddLine(r.key and "Click: this suffix's sales, and a button to search the auction house." or "Click: its price chart, and a button to search the auction house.", 0.6, 0.6, 0.6, true)
+	Grey(r.key and "Click: this suffix's sales and a search button." or "Click: its price chart and a search button.")
 	GameTooltip:Show()
 end
 
+local WORD = { Post = "good", Hold = "bad", Vendor = "gold", Unknown = "grey" }
 local FILL = {
-	flips = function(c, r)
-		c[2]:SetText(ConfText(r.conf))
-		c[3]:SetText(U.Money(r.profit, true))
-		c[4]:SetText(ReturnText(r.roi))
+	flips = function(put, r)
+		put("conf", ConfText(r.conf))
 		-- a tick when your own search just confirmed the listing is still there
 		local ck = S.checked[r.key or r.id]
 		local ok = ck and ck.min and (not S.live or ck.t >= S.live.t)
-		c[5]:SetText((ok and "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t " or "") .. (r.plan.limit and ("%d of %d up to %s"):format(r.plan.units, r.plan.avail, U.Money(r.plan.maxPrice, true))
-			or ("all %d up to %s"):format(r.plan.units, U.Money(r.plan.maxPrice, true))))
-		c[6]:SetText(U.Money(r.plan.relist, true))
-		c[7]:SetText(r.perDay and ("%.0f"):format(r.perDay) or r.sold)
+		local p = r.plan
+		put("buy", (ok and "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t " or "") .. (p.limit and ("%d of %d"):format(p.units, p.avail) or ("all %d"):format(p.units)))
+		put("maxPrice", p.maxPrice)
+		put("relist", p.relist)
+		put("profit", r.profit, r.roi < SLIM and "grey" or "good")
+		put("perDay", r.perDay and ("%.0f"):format(r.perDay))
+		put("sold", r.sold)
 	end,
-	movers = function(c, r)
-		c[2]:SetText(r.listedOnly and (GREY .. U.Money(r.cur, true) .. "|r") or U.Money(r.cur, true))
-		c[3]:SetText(Pct(r.d1))
-		c[4]:SetText(Pct(r.d7))
-		c[5]:SetText(Pct(r.dOld))
-		c[6]:SetText(U.Money(r.low, true))
-		c[7]:SetText(("%.0f"):format(r.perDay))
-		c[8]:SetText(r.raid and "|cffffd100raid|r" or "")
+	movers = function(put, r)
+		put("cur", r.cur, r.listedOnly and "grey" or "white")
+		put("d1", Pct(r.d1))
+		put("d7", Pct(r.d7))
+		put("dOld", Pct(r.dOld))
+		put("low", r.low)
+		put("perDay", ("%.0f"):format(r.perDay))
+		put("raid", r.raid and Kit.Color("gold", "raid") or "")
+	end,
+	sell = function(put, r)
+		put("have", r.have)
+		put("word", Kit.Color(WORD[r.word] or "grey", r.word))
+		put("price", r.price, r.word == "Post" and "white" or "grey")
+		put("usual", r.usual)
+		put("value", r.value)
+		put("perDay", r.perDay and (r.perDay < 1 and "<1" or ("%.0f"):format(r.perDay)))
 	end,
 }
 FILL.gear = FILL.flips
-local WORD = { Post = GREEN, Hold = ORANGE, Vendor = "|cffffd100", Unknown = GREY }
-FILL.sell = function(c, r)
-	c[2]:SetText(r.have)
-	c[3]:SetText(U.Money(r.price, true))
-	c[4]:SetText(U.Money(r.low, true))
-	c[5]:SetText(U.Money(r.usual, true))
-	c[6]:SetText(r.perDay and (r.perDay < 1 and "<1" or ("%.0f"):format(r.perDay)) or "-")
-	c[7]:SetText((WORD[r.word] or "") .. r.word .. "|r")
-	c[8]:SetText(U.Money(r.value, true))
-end
 
 local function Summary(page)
 	if #list == 0 then return "" end
-	local range = ("Showing %d-%d of %d"):format(offset + 1, math.min(#list, offset + ROWS), #list)
+	local range = Kit.Fact("Showing", ("%d-%d of %d"):format(offset + 1, math.min(#list, offset + ROWS), #list))
 	if page.key == "sell" then
 		local total, post = 0, 0
 		for _, r in ipairs(list) do if r.word == "Post" then post = post + 1; total = total + (r.value or 0) end end
-		return ("%s  ·  %d ready to post, worth %s after the cut"):format(range, post, U.Money(total, true))
+		return range .. "    " .. Kit.Fact("Ready to post", post) .. "    " .. Kit.Fact("Worth", U.Money(total, true))
 	end
 	if page.key == "movers" then
 		local up, down = 0, 0
 		for _, r in ipairs(list) do
 			if r.d7 and r.d7 >= 0.15 then up = up + 1 elseif r.d7 and r.d7 <= -0.15 then down = down + 1 end
 		end
-		return ("%s  ·  %d up 15%%+ this week, %d down"):format(range, up, down)
+		return range .. "    " .. Kit.Fact("This week", Kit.Badge("up", up .. " up") .. "  " .. Kit.Badge("down", down .. " down"))
 	end
 	local high = 0
 	for _, r in ipairs(list) do if r.conf >= 0.7 then high = high + 1 end end
-	return ("%s  ·  %d with high confidence"):format(range, high)
+	return range .. "    " .. Kit.Fact("High confidence", high)
 end
 
+-- An empty list says why, and what to do.
 local EMPTY = {
-	flips = "No flips right now.\n\nScan at the auction house for live listings, or loosen the filters in Settings.",
-	gear = "No gear deals right now.\n\nScan at the auction house for live listings. Gear deals need the price updater on your PC: guild sharing doesn't carry them.",
-	movers = "No price history yet.\n\nThe price updater on a PC builds it while WoW runs. Guild sharing doesn't carry it.",
-	sell = "Nothing in your bags sells at the auction house.\n\nItems show here once the price updater has seen them sell.",
+	flips = { "No flips right now", "Scan at the auction house for live listings, or loosen the filters in Settings." },
+	gear = { "No gear deals right now", "Scan at the auction house. Gear deals need the price updater: guild sharing doesn't carry them." },
+	movers = { "No price history yet", "The price updater builds it while WoW runs. Guild sharing doesn't carry it." },
+	sell = { "Nothing to sell here", "Nothing in your bags has auction house sales on record yet." },
 }
 
 ---------------------------------------------------------------------------
@@ -480,7 +470,7 @@ local function Paint()
 	local page = Page()
 	frame.status:SetText(StatusText())
 	frame.blurb:SetText(page.blurb)
-	frame.empty:SetText(EMPTY[page.key])
+	frame.empty:Set(EMPTY[page.key][1], EMPTY[page.key][2])
 	frame.empty:SetShown(#list == 0)
 	for i = 1, ROWS do
 		local row, r = rows[i], list[offset + i]
@@ -492,7 +482,13 @@ local function Paint()
 			row.icon:SetTexture(icon)
 			if name:sub(1, 5) == "item " then name = GREY .. "Loading name...|r" end
 			row.cells[1]:SetText((c and c.hex or "|cffffffff") .. name .. "|r")
-			FILL[page.key](row.cells, r)
+			for j = 2, MAXCOLS do row.cells[j]:SetText(""); row.money[j]:Set(nil) end
+			FILL[page.key](function(key, v, kind)
+				local j = page.colIndex[key]
+				if not j then return end
+				if page.cols[j][6] == "money" then row.money[j]:Set(v, kind)
+				else row.cells[j]:SetText(v == nil and Kit.Color("grey", "-") or tostring(v)); Kit.Paint(row.cells[j], kind or "white") end
+			end, r)
 			local sel = ns.Chart and ns.Chart.Current()
 			if row.sel then row.sel:SetShown(sel and sel.id == r.id and sel.key == r.key and true or false) end
 			row:Show()
@@ -517,8 +513,7 @@ local function Paint()
 		frame.scroll.lock = false
 		frame.scroll:SetShown(#list > ROWS)
 	end
-	if PanelTemplates_SetTab then pcall(PanelTemplates_SetTab, frame, page.index) end
-	for i, t in ipairs(frame.tabs) do if t.fallback then t:SetEnabled(i ~= page.index) end end
+	frame:SelectTab(page.key)
 end
 
 -- Places the headers and row cells for the current page.
@@ -543,16 +538,18 @@ local function Layout()
 			h:Hide()
 		end
 		for _, row in ipairs(rows) do
-			local t = row.cells[i]
+			local t, m = row.cells[i], row.money[i]
 			t:ClearAllPoints()
-			if c then
+			m:ClearAllPoints()
+			local money = c and c[6] == "money"
+			if c and not money then
 				t:SetPoint("LEFT", x + lead + 2, 0)
 				t:SetWidth(c[3] - 12)
 				t:SetJustifyH(c[4])
-				t:Show()
-			else
-				t:Hide()
 			end
+			if money then m:SetPoint("RIGHT", row, "LEFT", x + c[3] - 10, 0) end
+			t:SetShown(c and not money and true or false)
+			m:SetShown(money and true or false)
 		end
 		if c then x = x + c[3] + lead end
 	end
@@ -577,51 +574,17 @@ end
 -- The frame
 ---------------------------------------------------------------------------
 
-local function SetTitle(f, text)
-	if f.SetTitle then f:SetTitle(text) return end
-	local t = f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
-	if t then t:SetText(text) return end
-	t = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	t:SetPoint("TOP", 0, -6)
-	t:SetText(text)
-end
-
 local function MakeFrame()
 	local width = 0
-	for _, c in ipairs(PAGES[1].cols) do width = width + c[3] end
-	width = width + 26 + 50
-	local height = 150 + ROWS * ROW_H
-	-- The game's standard window (title bar, close button, inset), else a plain one.
-	local ok, f = pcall(CreateFrame, "Frame", "ResellPalWindow", UIParent, "ButtonFrameTemplate")
-	if not ok or not f then
-		f = CreateFrame("Frame", "ResellPalWindow", UIParent, "BackdropTemplate")
-		if f.SetBackdrop then
-			f:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-				tile = true, tileSize = 32, edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 } })
-		end
-		local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-		close:SetPoint("TOPRIGHT", -4, -4)
-	else
-		if ButtonFrameTemplate_HidePortrait then pcall(ButtonFrameTemplate_HidePortrait, f) end
-		if ButtonFrameTemplate_HideButtonBar then pcall(ButtonFrameTemplate_HideButtonBar, f) end
+	for _, p in ipairs(PAGES) do
+		local w = 26
+		for _, c in ipairs(p.cols) do w = w + c[3] end
+		width = math.max(width, w)
 	end
-	f:SetSize(width, height)
-	SetTitle(f, "ResellPal")
-	f:SetFrameStrata("HIGH")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	f:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		local p, _, rp, x, y = self:GetPoint()
-		Set().pos = { p, rp, x, y }
-	end)
-	local pos = Set().pos
-	if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("CENTER") end
-	return f
+	local tabs = {}
+	for _, p in ipairs(PAGES) do tabs[#tabs + 1] = { p.key, p.tab } end
+	return Kit.Window({ name = "ResellPalWindow", title = "ResellPal", width = width + 48, height = 146 + ROWS * ROW_H,
+		pos = Set, tabs = tabs, onTab = function(key) SetPage(key) end })
 end
 
 local function Button(parent, text, w, onClick, tip)
@@ -642,19 +605,19 @@ local function Build()
 
 	-- top: where the prices come from, and what this page is for
 	f.status = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.status:SetPoint("TOPLEFT", 18, -32)
-	f.status:SetPoint("RIGHT", -18, 0)
+	f.status:SetPoint("TOPLEFT", 16, -30)
+	f.status:SetPoint("RIGHT", -16, 0)
 	f.status:SetJustifyH("LEFT")
-	f.blurb = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	f.blurb:SetTextColor(0.8, 0.8, 0.8)
-	f.blurb:SetPoint("TOPLEFT", 18, -50)
+	f.blurb = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	Kit.Paint(f.blurb, "grey")
+	f.blurb:SetPoint("TOPLEFT", 16, -48)
 	f.blurb:SetPoint("RIGHT", -150, 0)
 	f.blurb:SetJustifyH("LEFT")
 
 	local ok, cb = pcall(CreateFrame, "CheckButton", nil, f, "UICheckButtonTemplate")
 	if not ok then cb = CreateFrame("CheckButton", nil, f) end
 	cb:SetSize(24, 24)
-	cb:SetPoint("TOPRIGHT", -110, -44)
+	cb:SetPoint("TOPRIGHT", -110, -42)
 	cb.label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	cb.label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
 	cb.label:SetText("Raid items only")
@@ -665,10 +628,13 @@ local function Build()
 	end)
 	f.raidOnly = cb
 
-	-- the list
-	f.list = CreateFrame("Frame", nil, f)
-	f.list:SetPoint("TOPLEFT", 14, -72)
-	f.list:SetPoint("BOTTOMRIGHT", -30, 40)
+	-- the list, in the game's sunken panel
+	f.inset = Kit.Inset(f)
+	f.inset:SetPoint("TOPLEFT", 10, -66)
+	f.inset:SetPoint("BOTTOMRIGHT", -10, 36)
+	f.list = CreateFrame("Frame", nil, f.inset)
+	f.list:SetPoint("TOPLEFT", 6, -4)
+	f.list:SetPoint("BOTTOMRIGHT", -22, 4)
 	f.headers = {}
 	for i = 1, MAXCOLS do
 		local h = CreateFrame("Button", nil, f.list)
@@ -693,7 +659,7 @@ local function Build()
 			local c = self.col
 			GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(c[2], 1, 1, 1)
 			GameTooltip:AddLine(c[5], nil, nil, nil, true)
-			if Page().sorts[c[1]] then GameTooltip:AddLine("Click to sort; click again to reverse.", 0.6, 0.6, 0.6, true) end
+			if Page().sorts[c[1]] then GameTooltip:AddLine("Click to sort.", 0.62, 0.62, 0.62, true) end
 			GameTooltip:Show()
 		end)
 		h:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -725,11 +691,13 @@ local function Build()
 		row.icon = row:CreateTexture(nil, "ARTWORK")
 		row.icon:SetSize(ROW_H - 4, ROW_H - 4)
 		row.icon:SetPoint("LEFT", 4, 0)
-		row.cells = {}
+		row.cells, row.money = {}, {}
 		for c = 1, MAXCOLS do
 			local t = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 			t:SetWordWrap(false)
 			row.cells[c] = t
+			row.money[c] = Kit.Money(row)
+			row.money[c]:EnableMouse(false)
 		end
 		row:SetScript("OnClick", function(self) if self.data and ns.Chart then U.Guard("opening the chart", ns.Chart.Toggle, self.data, frame) end end)
 		row:SetScript("OnEnter", ShowRowTip)
@@ -741,8 +709,8 @@ local function Build()
 	local sc = CreateFrame("Slider", nil, f)
 	sc:SetOrientation("VERTICAL")
 	sc:SetWidth(14)
-	sc:SetPoint("TOPRIGHT", -12, -94)
-	sc:SetPoint("BOTTOMRIGHT", -12, 44)
+	sc:SetPoint("TOPRIGHT", f.inset, "TOPRIGHT", -6, -26)
+	sc:SetPoint("BOTTOMRIGHT", f.inset, "BOTTOMRIGHT", -6, 6)
 	sc:SetThumbTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
 	sc:SetValueStep(1)
 	sc:SetScript("OnValueChanged", function(self, v)
@@ -757,41 +725,16 @@ local function Build()
 		Paint()
 	end)
 
-	f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.empty:SetPoint("CENTER", f.list, "CENTER", 0, 0)
-	f.empty:SetWidth(420)
-	f.empty:SetTextColor(0.7, 0.7, 0.7)
+	f.empty = Kit.Empty(f.inset)
 
 	-- bottom: what's shown, then the main action on the right (as in the game's own windows)
-	f.summary = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	f.summary:SetTextColor(0.8, 0.8, 0.8)
-	f.summary:SetPoint("BOTTOMLEFT", 18, 16)
+	f.summary = Kit.Footer(f)
 	local scan = Button(f, "Scan Auction House", 150, function() S.Request() end,
-		"Read every listing now, for live prices. Needs the auction house open; the game allows it once every 15 minutes (shared with CashPal).")
-	scan:SetPoint("BOTTOMRIGHT", -12, 10)
+		"Read every listing for live prices. The auction house must be open; the game allows one scan every 15 minutes.")
+	scan:SetPoint("BOTTOMRIGHT", -10, 8)
 	local settings = Button(f, "Settings", 90, function(self) ns.Menu.Toggle(self) end,
-		"Filters, budget, margin, how much to buy, and more.")
+		"Filters, budget and how much to buy.")
 	settings:SetPoint("RIGHT", scan, "LEFT", -6, 0)
-
-	-- tabs along the bottom edge, like the auction house and character windows
-	f.tabs = {}
-	for i, p in ipairs(PAGES) do
-		local okT, t = pcall(CreateFrame, "Button", "ResellPalWindowTab" .. i, f, "PanelTabButtonTemplate")
-		if not okT or not t then
-			t = CreateFrame("Button", "ResellPalWindowTab" .. i, f, "UIPanelButtonTemplate")
-			t:SetSize(100, 22)
-			t.fallback = true
-		end
-		t:SetID(i)
-		t:SetText(p.tab)
-		if not t.fallback and PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, t, 0) end
-		if i == 1 then t:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 12, 2) else t:SetPoint("TOPLEFT", f.tabs[i - 1], "TOPRIGHT", 3, 0) end
-		t:SetScript("OnClick", function() SetPage(p.key) end)
-		f.tabs[i] = t
-	end
-	f.numTabs = #PAGES
-	f.Tabs = f.tabs
-	if PanelTemplates_SetNumTabs then pcall(PanelTemplates_SetNumTabs, f, #PAGES) end
 
 	f:SetScript("OnShow", function() U.Guard("building the list", W.Rebuild) end)
 	-- names and icons arrive a moment after the first look; status times tick on
@@ -799,7 +742,6 @@ local function Build()
 		self.t = (self.t or 0) + el
 		if self.t > 1 then self.t = 0; Paint() end
 	end)
-	tinsert(UISpecialFrames, "ResellPalWindow")
 	frame = f
 	Layout()
 	f:Hide()

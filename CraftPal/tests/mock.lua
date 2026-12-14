@@ -80,15 +80,15 @@ C_Spell = { GetSpellName = function(id) return SPELLNAMES[id] or ("Enchant Brace
 	GetSpellLink = function(id) return "|Hspell:" .. id .. "|h[x]|h" end }
 
 -- modern trade skill API, showing our Alchemy
-RECIPES = { [100] = { learned = true, out = 3382, name = "Weak Troll's Blood Elixir", mats = { { 2447, 1 }, { 2449, 2 }, { 3371, 1 } } },
-	[101] = { learned = true, out = 2454, name = "Elixir of Lion's Strength", mats = { { 2449, 1 }, { 765, 1 } } },
+RECIPES = { [100] = { learned = true, out = 3382, name = "Weak Troll's Blood Elixir", mats = { { 2447, 1 }, { 2449, 2 }, { 3371, 1 } }, diff = 0 },
+	[101] = { learned = true, out = 2454, name = "Elixir of Lion's Strength", mats = { { 2449, 1 }, { 765, 1 } }, diff = 1 },
 	[102] = { learned = false, out = 5997, name = "Elixir of Minor Defense", mats = { { 765, 2 } } },
-	[11479] = { learned = true, name = "Transmute: Iron to Gold", mats = { { 3575, 1 } }, cd = 80000 } }
+	[11479] = { learned = true, name = "Transmute: Iron to Gold", mats = { { 3575, 1 } }, cd = 80000, diff = 3 } }
 C_TradeSkillUI = {
 	IsTradeSkillLinked = function() return false end,
 	GetBaseProfessionInfo = function() return { professionName = "Alchemy" } end,
 	GetAllRecipeIDs = function() local t = {} for id in pairs(RECIPES) do t[#t + 1] = id end table.sort(t) return t end,
-	GetRecipeInfo = function(id) return { learned = RECIPES[id].learned, name = RECIPES[id].name } end,
+	GetRecipeInfo = function(id) return { learned = RECIPES[id].learned, name = RECIPES[id].name, relativeDifficulty = RECIPES[id].diff } end,
 	GetRecipeSchematic = function(id)
 		local r = RECIPES[id]
 		local slots = {}

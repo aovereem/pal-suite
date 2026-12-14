@@ -60,3 +60,4 @@ T.shift = false
 function IsShiftKeyDown() return T.shift end
 C_Map = { GetMapInfo = function(id) return { name = "Map" .. id } end }
 function GetTime() return 0 end
+function Object:SetShown(v) if v then self:Show() else self:Hide() end end

@@ -73,6 +73,7 @@ T.cursor = { 0.3, 0.4 }
 function WorldMapFrame.ScrollContainer:GetNormalizedCursorPosition() return T.cursor[1], T.cursor[2] end
 T.alt = false
 function IsAltKeyDown() return T.alt end
-function hooksecurefunc(t, k, f) local o = t[k]; t[k] = function(...) o(...); f(...) end end
+function hooksecurefunc(t, k, f) if type(t) == "string" then t, k, f = _G, t, k end local o = t[k]; t[k] = function(...) o(...); f(...) end end
+function HandleModifiedItemClick(link) return false end
 function GetCursorPosition() return 100, 100 end
 C_Map.GetMapPosFromWorldPos = function() return nil end -- Forever gave nothing back

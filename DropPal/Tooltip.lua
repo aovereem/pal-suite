@@ -103,16 +103,23 @@ function T.Pic(s)
 	return PIC[s.kind] or PIC.u
 end
 
-local function Line(tip, s)
+-- left: picture, name, place; right: the chance, in a column. With Shift, how
+-- many kills players logged sits in its own column left of it.
+local function Line(tip, s, shift, seenW, pctW)
 	local name, place = T.Describe(s)
 	local left = ns.Kit.Tex(T.Pic(s), 0) .. " " .. name
 	if place ~= "" then left = left .. " |cff808080" .. place .. "|r" end
 	if s.quest then left = left .. " " .. QUEST end
-	local right = "|cffffd100" .. T.Pct(s.pct) .. "|r"
-	if s.seen then
-		right = ("|cff808080%d %s|r  %s"):format(s.seen, s.kind == "o" and "opened" or "kills", right)
+	local right = "|cffffd100" .. PalTip.Pad(T.Pct(s.pct), pctW) .. "|r"
+	if shift and seenW then
+		right = "|cff808080" .. PalTip.Pad(T.Seen(s), seenW) .. "|r  " .. right
 	end
 	tip:AddDoubleLine(left, right, 1, 1, 1, 1, 1, 1)
+end
+
+function T.Seen(s)
+	if not s.seen then return "" end
+	return ("%d %s"):format(s.seen, s.kind == "o" and "opened" or "kills")
 end
 
 function T.Fill(tip, id)
@@ -131,13 +138,23 @@ function T.Fill(tip, id)
 		end
 	end
 	if #shown == 0 then return end
-	local more = IsShiftKeyDown and IsShiftKeyDown()
+	local more = PalTip.Shift()
 	local max = (more or set.many) and 4 or 1
-	-- Never redraw the tooltip ourselves: calling a button's OnEnter from addon
-	-- code taints secure action buttons. Hold Shift before hovering instead.
-	local hint = (#shown > max and set.shiftHint ~= false) and ("Shift: %d more"):format(math.min(#shown, 4) - max) or ""
-	ns.Kit.TipHead(tip, (#shown > 1 and max > 1) and "Drops from" or "Best drop", hint)
-	for i = 1, math.min(max, #shown) do Line(tip, shown[i]) end
+	local count = math.min(max, #shown)
+	local pcts, seens, anySeen = {}, {}, false
+	for i = 1, math.min(4, #shown) do
+		pcts[#pcts + 1] = T.Pct(shown[i].pct)
+		seens[#seens + 1] = T.Seen(shown[i])
+		if shown[i].seen then anySeen = true end
+	end
+	local pctW = PalTip.MaxWidth(pcts)
+	local seenW = anySeen and (PalTip.MaxWidth(seens) or 1) or nil
+	-- More behind Shift: the next sources, and how many kills players logged.
+	if not more and set.shiftHint ~= false and (#shown > max or anySeen) then
+		PalTip.More(tip, #shown > max and ("%d more drop%s"):format(math.min(#shown, 4) - max, math.min(#shown, 4) - max == 1 and "" or "s") or "drop details")
+	end
+	ns.Kit.TipHead(tip, (#shown > 1 and max > 1) and "Drops from" or "Best drop")
+	for i = 1, count do Line(tip, shown[i], more, seenW, pctW) end
 	tip:Show()
 end
 
@@ -161,4 +178,5 @@ function T.Init()
 	for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
 		if tip and tip.HookScript then tip:HookScript("OnTooltipCleared", function(self) self.dropPalFor = nil end) end
 	end
+	PalTip.Track("dropPalFor")
 end

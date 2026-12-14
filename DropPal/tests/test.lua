@@ -7,7 +7,9 @@ end
 local function fire(e, ...) T.events[e].scripts.OnEvent(nil, e, ...) end
 local function hover(id)
 	GameTooltip.lines = {}; GameTooltip.dropPalFor = nil
+	PalTip.has[GameTooltip] = nil; PalTip.hinted[GameTooltip] = nil
 	NS.Tooltip.Fill(GameTooltip, id)
+	PalTip.Finish(GameTooltip)
 	return strip(table.concat(GameTooltip.lines, "\n"))
 end
 fire("ADDON_LOADED", "DropPal")
@@ -21,8 +23,8 @@ ok(t:find("Edwin VanCleef The Deadmines, level 21 elite = 20%%"), "VanCleef 20% 
 
 t = hover(2589)
 out(t)
-ok(select(2, t:gsub("\n", "")) == 1, "one source without shift")
-ok(t:find("Shift: 2 more"), "shift hint")
+ok(select(2, t:gsub("\n", "")) == 2, "one source and the Shift line without shift")
+ok(t:find("Hold Shift: 2 more drops"), "one Shift line at the bottom")
 T.shift = true
 t = hover(2589)
 out(t)
@@ -32,7 +34,11 @@ T.shift = false
 
 t = hover(2772)
 out(t)
-ok(t:find("314 opened"), "Forever observed count shown")
+ok(not t:find("314 opened") and t:find("Hold Shift"), "Forever observed count behind Shift")
+T.shift = true
+t = hover(2772)
+ok(t:find("314 opened"), "Shift: Forever observed count shown")
+T.shift = false
 
 -- a Forever-only item
 local fid
@@ -73,7 +79,7 @@ ok(bad < n / 100, "nearly every source has a name")
 NS.Minimap.ToggleMenu(nil)
 ok(DropPalMenu ~= nil, "menu builds")
 
--- enemy window
+-- the journal
 function strsplit(sep, s) local t = {} for p in (s .. sep):gmatch("(.-)%" .. sep) do t[#t + 1] = p end return table.unpack(t) end
 TARGET = "npc"
 function SetPortraitTexture() end
@@ -91,28 +97,75 @@ function IsModifiedClick() return true end
 function ChatEdit_InsertLink(l) LINKED = l end
 DropPalMinimapButton.scripts.OnClick(DropPalMinimapButton, "LeftButton")
 local W = DropPalEnemyFrame
-ok(W and W:IsShown(), "left click opens enemy window")
-local e = W.enemy
-ok(W.who:GetText() == "Jaedenar Darkweaver", "header name")
-ok(W.desc:GetText() == "Level 54 Elite Humanoid", "desc " .. W.desc:GetText())
-ok(e.spells[1]:IsShown() and e.spells[1].id == 11962, "first ability Immolate")
-ok(e.drops[1].name:GetText():find("Corrupted Soul Shard"), "first drop named")
-ok(e.drops[1].right:GetText() == "35%", "35%")
-e.drops[1].scripts.OnClick(e.drops[1]); ok(LINKED == "item:11515", "shift-click links")
-e.drops[1].scripts.OnEnter(e.drops[1]); e.spells[1].scripts.OnEnter(e.spells[1])
+ok(W and W:IsShown(), "left click opens the journal")
+local n = W.npc
+ok(W.title:GetText() == "Jaedenar Darkweaver", "page title")
+ok(W.sub:GetText() == "Elite Humanoid", "sub line " .. W.sub:GetText())
+ok(strip(n.stats.level.value:GetText()) == "54", "level from the target")
+ok(n.stats.zone.value:GetText() == "Felwood", "location " .. tostring(n.stats.zone.value:GetText()))
+ok(n.stats.health.value:GetText():find("^~"), "health estimate marked ~")
+ok(n.spells[1]:IsShown() and n.spells[1].id == 11962, "first ability Immolate")
+ok(n.drops[1].name:GetText():find("Corrupted Soul Shard"), "first drop named")
+ok(n.drops[1].cols[2]:GetText() == "35%", "35%")
+n.drops[1].scripts.OnClick(n.drops[1]); ok(LINKED == "item:11515", "shift-click links")
+n.drops[1].scripts.OnEnter(n.drops[1]); n.spells[1].scripts.OnEnter(n.spells[1])
+ok(rawget(W.list.rows[1], "it") and W.list.rows[1].it.header == "Your target", "list shows your target")
 T.events.UNIT_SPELLCAST_CHANNEL_START.scripts.OnEvent(nil, "UNIT_SPELLCAST_SUCCEEDED", "target", "c", 12345)
 ok(DropPalDB.seen[7118][12345], "learned a cast")
 T.RunTimers()
 local found
-for _, r in ipairs(e.spells) do if r:IsShown() and r.id == 12345 then found = r end end
+for _, r in ipairs(n.spells) do if r:IsShown() and r.id == 12345 then found = r end end
 ok(found, "learned cast shows")
+-- click a drop: item page with who drops it
+function IsModifiedClick() return false end
+n.drops[1].scripts.OnClick(n.drops[1])
+ok(W.item:IsShown() and not W.npc:IsShown(), "click a drop opens its item page")
+ok(W.title:GetText():find("Corrupted Soul Shard"), "item title")
+ok(W.item.by[1]:IsShown(), "dropped-by rows")
+local firstBy = W.item.by[1].id
+ok(firstBy and NS.Enemy.Get(firstBy), "dropped-by row is a known creature")
+ok(W.back:IsEnabled() ~= false, "back is possible")
+NS.Window.Go(-1)
+ok(W.npc:IsShown() and W.title:GetText() == "Jaedenar Darkweaver", "back returns to the creature")
+NS.Window.Go(1)
+ok(W.item:IsShown(), "forward returns to the item")
+-- search
+W.search.text = "mottled"
+W.search.scripts.OnTextChanged(W.search)
+local hdr, boar, item
+for _, it in ipairs(W.list.rows) do
+	local x = rawget(it, "it")
+	if x and x.header == "Creatures" then hdr = x end
+	if x and x.kind == "npc" and x.text == "Mottled Boar" then boar = it end
+end
+ok(hdr and hdr.right:find("found"), "creature results counted")
+ok(boar, "Mottled Boar found")
+boar.scripts.OnClick(boar)
+ok(W.title:GetText() == "Mottled Boar" and n.stats.health.value:GetText() == "42 - 55", "search result opens with Forever health " .. tostring(n.stats.health.value:GetText()))
+W.search.text = "runecloth"
+W.search.scripts.OnTextChanged(W.search)
+local rc, child
+for _, it in ipairs(W.list.rows) do
+	local x = rawget(it, "it")
+	if x and x.kind == "item" and x.id == 14047 then rc = it end
+	if rc and not child and x and x.child then child = it end
+end
+ok(rc and rc.it.right == "Dropped by", "item result says dropped by")
+ok(child and child.it.kind == "npc", "item result lists its best dropper")
+W.search.scripts.OnEnterPressed(W.search)
+W.search.text = ""
+W.search.scripts.OnTextChanged(W.search)
+local recent
+for _, it in ipairs(W.list.rows) do if rawget(it, "it") and it.it.header == "Recently viewed" then recent = true end end
+ok(recent, "empty search shows recently viewed")
+-- follows the target, by name when the GUID is hidden
 function UnitGUID() return nil end
 function UnitName(u) return "Hogger" end
 fire("PLAYER_TARGET_CHANGED")
-ok(e.spells[1].id == 6730, "follows target, found by name")
+ok(W.title:GetText() == "Hogger" and n.spells[1].id == 6730, "follows target, found by name")
 issecretvalue = function(v) return v == "Hogger" end
 fire("PLAYER_TARGET_CHANGED")
-ok(e.empty:GetText():find("hides"), "hidden creature explained")
+ok(n.empty:IsShown() and n.empty.title:GetText():find("hides"), "hidden creature explained")
 issecretvalue = nil
 DropPalMinimapButton.scripts.OnClick(DropPalMinimapButton, "LeftButton")
 ok(not W:IsShown(), "second click closes")
@@ -120,36 +173,44 @@ local was = DropPalMenu:IsShown()
 DropPalMinimapButton.scripts.OnClick(DropPalMinimapButton, "RightButton")
 ok(DropPalMenu:IsShown() ~= was, "right click toggles settings")
 
--- gold per kill / hour
+-- gold per kill / hour and your loot
 function GetTime() return 0 end
 function UnitGUID(u) return "Creature-0-5250-1-37-7118-0000123456" end
 function UnitName(u) return "Jaedenar Darkweaver" end
 T.items[14047] = { "Runecloth", 1, 50, 7, 1000 }
 CashPalAPI = { AuctionPrice = function(id) if id == 14047 then return 3000 end end }
-issecretvalue = nil
-fire("PLAYER_TARGET_CHANGED")
 DropPalMinimapButton.scripts.OnClick(DropPalMinimapButton, "LeftButton")
-ok(W:IsShown(), "reopened")
-local v = strip(e.value:GetText())
-out("value:", v, "|", strip(e.gph:GetText()))
--- coin 341 + runecloth 24.6% x 1.5 x 2850 = 1051.6 -> ~13s 93c
+ok(W:IsShown() and W.title:GetText() == "Jaedenar Darkweaver", "reopened on target")
+local v = strip(n.valueText:GetText())
+out("value:", v, "|", strip(n.stats.gph.value:GetText()))
 ok(v == "~13s 93c per kill", "value per kill " .. v)
-ok(strip(e.gph:GetText()):find("^~8g 35s per hour at a kill a minute"), "gph default")
-e.valueBtn.scripts.OnEnter(e.valueBtn)
--- pace from loot windows
+ok(strip(n.stats.gph.value:GetText()):find("^8g 35s at a kill a minute"), "gph default")
+n.valueTip.scripts.OnEnter(n.valueTip)
 local t0 = 0
 function GetTime() return t0 end
 function GetNumLootItems() return 1 end
+function GetLootSlotLink() return "|cffffffff|Hitem:14047::::|h[Runecloth]|h|r" end
 local corpse = 0
-function GetLootSourceInfo() return "Creature-0-1-1-1-7118-" .. corpse, 1 end
+function GetLootSourceInfo() return "Creature-0-1-1-1-7118-" .. corpse, 2 end
 for i = 1, 4 do corpse = i; t0 = i * 120; T.events.LOOT_OPENED.scripts.OnEvent(nil, "LOOT_OPENED") end
-T.events.LOOT_OPENED.scripts.OnEvent(nil, "LOOT_OPENED") -- same corpse again: not a new kill
+T.events.LOOT_OPENED.scripts.OnEvent(nil, "LOOT_OPENED") -- same corpse again: not a new kill, not new loot
 T.RunTimers()
-out("gph:", strip(e.gph:GetText()))
-ok(strip(e.gph:GetText()):find("at your pace") and strip(e.gph:GetText()):find("4 kills"), "pace from loot")
+out("gph:", strip(n.stats.gph.value:GetText()))
+ok(strip(n.stats.gph.value:GetText()):find("at your pace"), "pace from loot")
+ok(n.stats.you.value:GetText() == "4 kills", "you looted 4 kills " .. tostring(n.stats.you.value:GetText()))
+local rcRow
+for _, r in ipairs(n.drops) do if r:IsShown() and r.id == 14047 then rcRow = r end end
+ok(rcRow and rcRow.cols[1]:GetText() == "8", "looted column counts your runecloth " .. tostring(rcRow and rcRow.cols[1]:GetText()))
 function GetLootSourceInfo() return "GameObject-0-1-1-1-1731-9", 1 end
 T.events.LOOT_OPENED.scripts.OnEvent(nil, "LOOT_OPENED"); T.RunTimers()
-ok(strip(e.gph:GetText()):find("4 kills"), "ore node not a kill")
+ok(n.stats.you.value:GetText() == "4 kills", "ore node not a kill")
+-- other Pals (MapPal's dungeon map) open the journal on a creature by name
+ok(DropPalAPI and DropPalAPI.ShowEnemy("Baron Rivendare") == true and DropPalEnemyFrame:IsShown(), "DropPalAPI.ShowEnemy opens a boss by name")
+ok(W.title:GetText() == "Baron Rivendare", "boss page")
+ok(DropPalAPI.ShowEnemy("Grand Crusader Dathrohan / Balnazzar") == true, "a two-name map label still finds the boss")
+ok(DropPalAPI.ShowEnemy("Nobody Made This Up") == false, "an unknown name says so")
+ok(DropPalAPI.ShowItem(11515) == true and W.item:IsShown(), "DropPalAPI.ShowItem opens an item page")
+DropPalEnemyFrame:Hide()
 out(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 
 -- Works alone: no other Pal loaded. Every settings row must still read and say what's missing.

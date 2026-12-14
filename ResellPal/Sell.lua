@@ -30,7 +30,7 @@ local function Paint(h)
 	local count = U.Count(id)
 	local r = ns.Window.SellRow(id, key, math.max(1, count), link)
 	if not (r and r.price) then
-		h.text:SetText("|cffffd100ResellPal:|r no sales seen for this yet, so no price to suggest.")
+		h.text:SetText("|cffffd100ResellPal:|r no sales on record yet, so no price to suggest.")
 		h.use:Hide()
 		h:Show()
 		return
@@ -38,8 +38,7 @@ local function Paint(h)
 	h.row = r
 	local color = r.word == "Post" and "|cff40ff40" or (r.word == "Vendor" and "|cffffd100" or "|cffffa040")
 	local lines = { ("|cffffd100ResellPal:|r post at %s  %s(%s)|r"):format(U.Money(r.price), color, r.word:lower()) }
-	lines[#lines + 1] = ("Lowest now %s, usually sells for %s, about %s a day.")
-		:format(U.Money(r.low), U.Money(r.usual), r.perDay and (r.perDay < 1 and "under 1" or ("%.0f"):format(r.perDay)) or "?")
+	lines[#lines + 1] = ("|cff9d9d9dCheapest now|r %s   |cff9d9d9dusually|r %s"):format(r.low and U.Money(r.low) or "none", U.Money(r.usual))
 	for i = 1, math.min(2, #r.a.notes) do
 		local n = r.a.notes[i]
 		lines[#lines + 1] = (n.good and "|cff40ff40" or "|cffffa040") .. n.text .. "|r"

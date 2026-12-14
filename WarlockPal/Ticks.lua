@@ -613,7 +613,7 @@ end
 ns.Shell:AddPage({
 	key = "ticks", label = "Mana ticks", tool = true, order = 72,
 	short = "five-second rule and next regen tick",
-	desc = "Drawn on your mana bar: a thin gold line is the five-second rule after a mana spell (regen is off until it's gone), then a soft spark sweeps the bar once per regen (server) tick. While drinking it counts down to the next tick in green.",
+	desc = "On your mana bar: a gold line shows the five-second rule (no Spirit regen until it empties), and a spark sweeps across once per server regen tick. While drinking, green seconds count down to the next tick.",
 	build = function(f, ui)
 		local x, y = 8, -60
 		ui.Check(f, "Show mana ticks", x, y, function() return db().show ~= false end, function(v) db().show = v end)
@@ -623,13 +623,13 @@ ns.Shell:AddPage({
 			"Off: it gets its own spot you can drag (when frames are unlocked).", true)
 		y = y - 26
 		ui.Check(f, "Five-second rule (gold)", x, y, function() return db().fsr ~= false end, function(v) db().fsr = v end,
-			"Fills after a spell that costs mana and drains over 5 seconds. Spirit regen starts again when it's empty.")
+			"Drains over 5 seconds after a mana spell. Regen starts when it's empty.")
 		y = y - 26
 		ui.Check(f, "Next tick (spark)", x, y, function() return db().spark ~= false end, function(v) db().spark = v end,
-			"Sweeps across once per regen tick and reaches the end as the tick lands. Shown once a steady tick has been seen.")
+			"Reaches the end of the bar as each regen tick lands.")
 		y = y - 26
 		ui.Check(f, "Countdown to the next tick while drinking", x, y, function() return db().count ~= false end, function(v) db().count = v end,
-			"Green seconds at the right end of your mana bar while you drink, so you can time drinking to the server tick.")
+			"Seconds to the next tick while you drink, so you can stand up right after it.")
 		y = y - 26
 		ui.Check(f, "Flash the bar as each tick lands while drinking", x, y, function() return db().flash ~= false end, function(v) db().flash = v end)
 		y = y - 26
@@ -648,7 +648,7 @@ ns.Shell:AddPage({
 		y = y - 26
 		ui.Check(f, "Use my own text instead of the game's combat text", x + 20, y, function() return db().floatWhere == "own" end,
 			function(v) db().floatWhere = v and "own" or nil end,
-			"Off: the number joins the game's scrolling combat text when that's switched on (Interface options). On, or when the game's is off: WarlockPal draws it at a spot you can move.")
+			"On: WarlockPal shows the number at a spot you can move. Off: it uses the game's scrolling combat text, if that's on.")
 		y = y - 30
 		local place = ui.Button(f, "Move the number", 150, function() M:PlaceFloat() end)
 		place:SetPoint("TOPLEFT", x + 160, y)
@@ -659,8 +659,7 @@ ns.Shell:AddPage({
 		statusHead:SetPoint("TOPLEFT", x, y)
 		local status = ui.Note(f, "", x + 8, y - 16, 440)
 		y = y - 125
-		ui.Note(f, "The tick is learned from your mana and health going up, so the spark appears after a few seconds "
-			.. "of regen or drinking out of combat.", x, y, 440)
+		ui.Note(f, "The spark appears after a few seconds of regen out of combat, once the tick timing is learned.", x, y, 440)
 		local acc = 0
 		f:SetScript("OnUpdate", function(_, elapsed)
 			acc = acc + elapsed

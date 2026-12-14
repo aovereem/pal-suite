@@ -610,7 +610,7 @@ T.missingFiles = true
 T.chat = {}
 SlashCmdList.FISHPAL("tone")
 local warned = 0
-for _, line in ipairs(T.chat) do if line:find("start it again", 1, true) then warned = warned + 1 end end
+for _, line in ipairs(T.chat) do if line:find("restart WoW", 1, true) then warned = warned + 1 end end
 check(warned == 1, "says to restart WoW when it can't play the file")
 T.chat = {}
 T.Press("[")
@@ -618,7 +618,7 @@ T.Tick(0.5)
 T.SetSoft({ object = true, inRange = true, guid = BOBBER })
 T.Tick(5)
 warned = 0
-for _, line in ipairs(T.chat) do if line:find("start it again", 1, true) then warned = warned + 1 end end
+for _, line in ipairs(T.chat) do if line:find("restart WoW", 1, true) then warned = warned + 1 end end
 check(warned == 0, "...and doesn't repeat it every second")
 T.StopChannel()
 T.SetSoft(nil)

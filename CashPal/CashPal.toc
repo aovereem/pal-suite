@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: CashPal
 ## Notes: On every item tooltip: what a vendor pays, what disenchanting gives (and into what), and the last auction house price, with the best of the three, for one item and the whole stack. Shares prices with guildies who run CashPal. Marks the cheapest items in your bags. Works alone; with BagPal, locked items are never marked.
-## Version: 1.6.0
+## Version: 1.6.5
 ## OptionalDeps: BagPal
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: CashPalDB
@@ -9,7 +9,9 @@
 
 ApiData.lua
 Util.lua
+ScanBar.lua
 PalKit.lua
+PalTip.lua
 Prices.lua
 Share.lua
 Disenchant.lua

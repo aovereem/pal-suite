@@ -188,10 +188,18 @@ function F.Variant(key)
 	local n, med, rest = s:match("^(%d+),(%d+)|(.*)$")
 	if not n then return nil end
 	local lad, q = rest:match("^([^|]*)|?(.*)$")
-	local q25, q75 = (q or ""):match("^(%d+)%.(%d+)$")
+	local q25, q75 = (q or ""):match("^(%d+)%.(%d+)")
+	local last, age = (q or ""):match("|(%d+),(%d+)$")
 	local ladder = {}
 	for price, q in lad:gmatch("(%d+):(%d+)") do ladder[#ladder + 1] = { tonumber(price), tonumber(q) } end
-	p = { s = s, sold = tonumber(n), usual = tonumber(med), ladder = ladder, q25 = tonumber(q25), q75 = tonumber(q75) }
+	p = { s = s, sold = tonumber(n), usual = tonumber(med), median = tonumber(med), ladder = ladder, q25 = tonumber(q25), q75 = tonumber(q75),
+		last = tonumber(last), lastAge = tonumber(age) }
+	-- a suffix sells a few times a week: when its newest sale (within 3 days) went for
+	-- less than the week's middle, plan with that, not with an older, higher price
+	if p.last and p.lastAge and p.lastAge <= 72 and p.last < p.usual then
+		p.usual, p.byLast = p.last, true
+		if p.q25 and p.q25 > p.usual then p.q25 = p.usual end
+	end
 	vparsed[key] = p
 	return p
 end

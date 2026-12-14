@@ -134,6 +134,7 @@ function P.Scan()
 	end
 	P.Realm().lastRequest = time()
 	P.requested = true
+	if ns.ScanBar then ns.ScanBar.Set("CashPal", 0, "Waiting for the auction house to send its scan...") end
 	C_AuctionHouse.ReplicateItems()
 	U.Print("scanning the auction house...")
 end
@@ -152,8 +153,11 @@ function P.Read()
 	P.requested, P.busy = false, true
 	local total = C_AuctionHouse.GetNumReplicateItems()
 	local byItem = {} -- itemID -> { { unitPrice, count }, ... }
+	local bySuffix = {} -- "itemID:bonus" -> { lowest price, how many }, for gear only
+	local getLink = C_AuctionHouse.GetReplicateItemLink
 	local i = 0 -- the replicate list is indexed from zero
 
+	local safe
 	local function step()
 		local last = math.min(i + CHUNK, total) - 1
 		for idx = i, last do
@@ -162,16 +166,38 @@ function P.Read()
 				local list = byItem[itemID]
 				if not list then list = {}; byItem[itemID] = list end
 				list[#list + 1] = { math.floor(buyout / count), count }
+				if getLink and U.IsGear(itemID) then
+					local ok, link = pcall(getLink, idx)
+					local key = ok and U.SuffixKey(link)
+					if key then
+						local p, v = math.floor(buyout / count), bySuffix[key]
+						if not v then bySuffix[key] = { p, count } else
+							if p < v[1] then v[1] = p end
+							v[2] = v[2] + count
+						end
+					end
+				end
 			end
 		end
 		i = last + 1
-		if i < total then C_Timer.After(0, step) else U.Guard("saving the scan", P.Finish, byItem, total) end
+		P.progress = total > 0 and i / total or 1
+		if ns.ScanBar then ns.ScanBar.Set("CashPal", P.progress) end
+		if i < total then C_Timer.After(0, safe) else U.Guard("saving the scan", P.Finish, byItem, total, bySuffix) end
 	end
-	step()
+	-- an error part way must not leave the bar up or the scan marked busy
+	safe = function()
+		local ok, err = pcall(step)
+		if not ok then
+			P.busy, P.progress = false, nil
+			if ns.ScanBar then ns.ScanBar.Set("CashPal", nil) end
+			U.Print("something went wrong reading the scan: " .. tostring(err))
+		end
+	end
+	safe()
 end
 
 -- Saves lowest, going rate (half of everything on sale is cheaper) and quantity per item.
-function P.Finish(byItem, total)
+function P.Finish(byItem, total, bySuffix)
 	local items, n = {}, 0
 	for id, list in pairs(byItem) do
 		table.sort(list, function(a, b) return a[1] < b[1] end)
@@ -192,11 +218,39 @@ function P.Finish(byItem, total)
 		P.Ingest(r, id, tonumber(min), tonumber(rate), tonumber(qty), now, "s")
 	end
 	r.scanT = now
+	-- each suffix's own lowest price, kept only for items listed with more than one suffix
+	if bySuffix then
+		local count = {}
+		for key in pairs(bySuffix) do local id = key:match("^(%d+)"); count[id] = (count[id] or 0) + 1 end
+		r.suffix, r.suffixBase = {}, {}
+		for key, v in pairs(bySuffix) do
+			local id = key:match("^(%d+)")
+			if count[id] > 1 then r.suffix[key] = v[1] .. "," .. v[2]; r.suffixBase[tonumber(id)] = true end
+		end
+		r.suffixT = now
+	end
 	r.synced = math.max(r.synced or 0, now) -- you saw the whole house just now
-	P.busy = false
+	P.busy, P.progress = false, nil
+	if ns.ScanBar then ns.ScanBar.Set("CashPal", nil) end
 	if ns.Share then ns.Share.Push(from) end
 	if ns.Bags then ns.Bags.Schedule() end
 	U.Print(("scanned %d auctions: prices for %d items saved"):format(total, n))
+end
+
+-- The auction price of one exact suffix of a piece of gear, from your last scan:
+--   { min, qty, t, src = "s", suffix = true }  this suffix was listed
+--   { none = true, t }                          the item was listed, but not with this suffix
+--   nil                                         not known (no scan yet, or not a suffix item)
+function P.Suffix(link)
+	local key = U.SuffixKey(link)
+	local r = P.Realm()
+	if not (key and r.suffixT and r.suffix) then return nil end
+	local v = r.suffix[key]
+	if v then
+		local min, qty = v:match("^(%d+),(%d+)$")
+		return { min = tonumber(min), qty = tonumber(qty), t = r.suffixT, src = "s", suffix = true }
+	end
+	if r.suffixBase and r.suffixBase[tonumber(key:match("^(%d+)"))] then return { none = true, t = r.suffixT } end
 end
 
 -- For other addons (DropPal's gold per kill): the lowest auction price last seen for an item, in copper,

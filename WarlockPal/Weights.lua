@@ -287,35 +287,35 @@ function M:Fill(tip, link)
 
 	local score, parts = self:Score(link, classID == WEAPON and subclassID == WAND)
 	if not score then return end
-	tip:AddDoubleLine(("WarlockPal (%s)"):format(self:ProfileLabel()), Fmt(score), 0.58, 0.51, 0.79, 1, 1, 1)
+	tip:AddDoubleLine(("WarlockPal (%s)"):format(self:ProfileLabel()), PalTip.Num(Fmt(score)), 0.58, 0.51, 0.79, 1, 1, 1)
 
 	local other, what = Replaces(link, equipLoc)
 	if other then
 		local d = score - other
 		if math.abs(d) < 0.05 then
-			tip:AddDoubleLine("  vs " .. what, "same", 0.6, 0.6, 0.6, 0.8, 0.8, 0.8)
+			tip:AddDoubleLine("  vs " .. what, PalTip.Num("same"), 0.6, 0.6, 0.6, 0.8, 0.8, 0.8)
 		elseif d > 0 then
-			local pct = other > 0 and (" (+%d%%)"):format(floor(d / other * 100 + 0.5)) or ""
-			tip:AddDoubleLine("  vs " .. what, "+" .. Fmt(d) .. pct, 0.6, 0.6, 0.6, 0.2, 1, 0.2)
+			local pct = other > 0 and ("(+%d%%)  "):format(floor(d / other * 100 + 0.5)) or ""
+			tip:AddDoubleLine("  vs " .. what, pct .. PalTip.Num("+" .. Fmt(d)), 0.6, 0.6, 0.6, 0.2, 1, 0.2)
 		else
-			local pct = other > 0 and (" (%d%%)"):format(floor(d / other * 100 - 0.5)) or ""
-			tip:AddDoubleLine("  vs " .. what, Fmt(d) .. pct, 0.6, 0.6, 0.6, 1, 0.3, 0.3)
+			local pct = other > 0 and ("(%d%%)  "):format(floor(d / other * 100 - 0.5)) or ""
+			tip:AddDoubleLine("  vs " .. what, pct .. PalTip.Num(Fmt(d)), 0.6, 0.6, 0.6, 1, 0.3, 0.3)
 		end
 	elseif what then
 		tip:AddLine("  (equipped)", 0.6, 0.6, 0.6)
 	end
 
-	if IsShiftKeyDown() then
+	if PalTip.Shift() then
 		for _, p in ipairs(parts) do
 			local amount = PCT[p.stat] and ("%.2g%%"):format(p.value) or Fmt(p.value)
-			tip:AddDoubleLine(("    %s %s"):format(amount, LABEL[p.stat] or p.stat), Fmt(p.score),
+			tip:AddDoubleLine(("    %s %s"):format(amount, LABEL[p.stat] or p.stat), PalTip.Num(Fmt(p.score)),
 				0.7, 0.7, 0.7, 0.8, 0.8, 0.8)
 		end
 		if HitFromGear() >= ns.db.hitCap then
 			tip:AddLine(("    hit ignored: you have %g%% (cap %g%%)"):format(HitFromGear(), ns.db.hitCap), 0.6, 0.6, 0.6)
 		end
 	elseif #parts > 0 then
-		tip:AddLine("    shift: breakdown", 0.45, 0.45, 0.45)
+		PalTip.More(tip, "score breakdown")
 	end
 	tip:Show()
 end
@@ -354,15 +354,8 @@ function M:Init()
 		"PLAYER_EQUIPMENT_CHANGED", "COMBAT_RATING_UPDATE" }) do
 		ns:On(e, changed)
 	end
-	-- Shift for the breakdown: redraw the tooltip when it's pressed.
-	ns:On("MODIFIER_STATE_CHANGED", function()
-		if GameTooltip and GameTooltip:IsShown() and GameTooltip.warlockPalFor and not InCombatLockdown() then
-			local owner = GameTooltip:GetOwner()
-			local onEnter = owner and owner.GetScript and owner:GetScript("OnEnter")
-			local protected = owner and owner.IsProtected and owner:IsProtected()
-			if onEnter and not protected and owner:IsMouseOver() then pcall(onEnter, owner) end
-		end
-	end)
+	-- Shift for the breakdown: PalTip redraws the tooltip when it's pressed.
+	PalTip.Track("warlockPalFor")
 end
 
 ---------------------------------------------------------------------------

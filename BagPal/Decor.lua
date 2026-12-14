@@ -155,6 +155,8 @@ local function PaintButton(b, bag, slot)
 	end
 end
 
+D.PaintButton = PaintButton
+
 ---------------------------------------------------------------------------
 -- Free-slot count under the backpack
 ---------------------------------------------------------------------------
@@ -269,6 +271,7 @@ function D.Paint()
 	for _, f in ipairs(Frames()) do if f:IsShown() then anyOpen = true end end
 	if not anyOpen and D.lockMode then D.lockMode = false end
 	EachButton(PaintButton)
+	if ns.Bank and ns.Bank.Schedule then ns.Bank.Schedule() end
 	PaintFree()
 	PaintLockButton()
 end

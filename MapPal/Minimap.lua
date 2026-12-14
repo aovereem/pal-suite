@@ -21,6 +21,8 @@ local NEAR_LABEL = { mail = "Mailbox", flight = "Flight master", inn = "Innkeepe
 	ctrain = "Class trainer", bank = "Bank", auction = "Auction house" }
 local function NearestItems(items)
 	items[#items + 1] = { header = "Take me to the nearest", icon = "Interface\\Icons\\INV_Misc_Map_01" }
+	items[#items + 1] = { "Vendor who sells...", function() return "|cffffffffsearch|r" end, function() ns.Shop.Toggle() end,
+		"Type an item (reagents, vials, ammo, food...) and head to the nearest vendor of your faction who sells it. You can also Alt+click the item in your bags or a chat link.", icon = 132060 }
 	for _, key in ipairs(ns.Layers.NEAREST) do
 		items[#items + 1] = { NEAR_LABEL[key], function()
 			local _, d = ns.Layers.Nearest(key)
@@ -71,10 +73,35 @@ for _, it in ipairs({
 		function() S().useFlights = not (S().useFlights ~= false); P.nav = nil end, "Fly when it's quicker, only between flight masters you've learned. MapPal learns them each time you open a flight map." },
 	{ "Use hearthstone", Is("useHearth"), function() S().useHearth = not S().useHearth; P.nav = nil end, "Tell you to hearth when it's off cooldown and gets you there sooner. MapPal learns where it goes when you set it or use it." },
 	{ "Stop when I arrive", Is("clearOnArrive"), Flip("clearOnArrive"), "Clear the route once you're within 10 yards of the target." },
+	{ "Where to buy on tooltips", Is("shopTips"), Flip("shopTips"), "Item tooltips name the nearest vendor who sells the item, and how far." },
 	{ "Follow the game's map pin", Is("followWaypoint"), Flip("followWaypoint"), "Ctrl+click on the world map (or QuestPal's \"Show on map\") sets the route too." },
 	{ "Route to a new pin", Is("routeNewPin"), Flip("routeNewPin"), "Start heading to a pin as soon as you drop it." },
 	{ "Stop the route", function() local t = P.Target(); return t and ("|cffffffff" .. (t.name or "") .. "|r") or "|cff808080none|r" end,
 		function() P.ClearTarget() end },
+	{ header = "Route look" },
+	{ "Colour", function()
+		local U = ns.U; local cur = S().routeColor or "cyan"
+		for _, c in ipairs(U.ROUTE_COLORS) do if c.key == cur then return ("|cff%02x%02x%02x%s|r"):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), c.label) end end
+	end, function()
+		local U = ns.U; local cur = S().routeColor or "cyan"
+		for i, c in ipairs(U.ROUTE_COLORS) do if c.key == cur then S().routeColor = U.ROUTE_COLORS[i % #U.ROUTE_COLORS + 1].key break end end
+		ns.Redraw()
+	end, "Colour of the route dots. Grey dashes always mean a straight-line guess (no known way, like inside a city building)." },
+	{ "Dot size", function()
+		local cur = S().routeSize or "medium"
+		for _, z in ipairs(ns.U.ROUTE_SIZES) do if z.key == cur then return "|cffffffff" .. z.label .. "|r" end end
+	end, function()
+		local list, cur = ns.U.ROUTE_SIZES, S().routeSize or "medium"
+		for i, z in ipairs(list) do if z.key == cur then S().routeSize = list[i % #list + 1].key break end end
+		ns.Redraw()
+	end },
+	{ "Strength", function() return ("|cffffffff%d%%|r"):format(math.floor((S().routeAlpha or 1) * 100 + 0.5)) end, function()
+		local list, cur = ns.U.ROUTE_ALPHAS, S().routeAlpha or 1
+		local nxt = list[1]
+		for i, a in ipairs(list) do if math.abs(a - cur) < 0.01 then nxt = list[i % #list + 1] break end end
+		S().routeAlpha = nxt
+		ns.Redraw()
+	end, "How solid the route dots are: lower lets the map show through." },
 	{ header = "Minimap" },
 	{ "Route dots", Is("minimapRoute"), Flip("minimapRoute"), "Dots on the minimap along the way to where you're heading." },
 	{ "My pins", Is("minimapPins"), Flip("minimapPins"), "Show your pins on the minimap when they're close." },
@@ -89,11 +116,24 @@ for _, it in ipairs({
 		else forgetArmed = true end
 	end, "Wipe every recorded trail. Click twice." },
 	{ header = "World map" },
-	{ "Choose map icons...", nil, function() if not (WorldMapFrame and WorldMapFrame:IsShown()) and ToggleWorldMap then ToggleWorldMap() end; ns.WorldMap.ToggleLayers(_G.MapPalMapButton) end,
+	{ "Choose map icons...", nil, function() ns.U.MapSafe(function() if not (WorldMapFrame and WorldMapFrame:IsShown()) and ToggleWorldMap then ToggleWorldMap() end; ns.WorldMap.ToggleLayers(_G.MapPalMapButton) end, "The world map") end,
 		"Choose which icons show on the world map: flight masters, inns, vendors, trainers, quests..." },
 	{ "Show map icons", Is("layersOn"), Flip("layersOn") },
 	{ "My pins", Is("showPins"), Flip("showPins") },
 	{ "Learned roads", Is("showRoads"), Flip("showRoads") },
+	{ "Roads while on a route", function()
+		local v = S().roadsOnRoute or "dim"
+		return "|cffffffff" .. (v == "dim" and "Dim" or v == "hide" and "Hide" or "Show") .. "|r"
+	end, function()
+		local v = S().roadsOnRoute or "dim"
+		S().roadsOnRoute = v == "dim" and "hide" or v == "hide" and "show" or "dim"
+		if ns.Redraw then ns.Redraw() end
+	end, "While you follow a route, your walked roads fade (or hide) so the route stands out." },
+	{ header = "Dungeon maps" },
+	{ "Dungeon and raid maps", nil, function() ns.DungeonMap.Toggle() end,
+		"Inside a dungeon or raid: its map. Anywhere else: a list of every dungeon and raid to pick from. On the map, click its name or Maps to switch." },
+	{ "Open when I enter", Is("dungeonMapAuto"), Flip("dungeonMapAuto"), "Open the dungeon map by itself when you enter a dungeon that has one." },
+	{ "Quest reminders in dungeons", Is("dungeonQuestTips"), Flip("dungeonQuestTips"), "When a boss you kill still has a quest item, or you hover a quest object, MapPal says what to loot or click." },
 	{ header = "MapPal" },
 	{ "Minimap button", function() return OnOff(not S().minimapHide) end,
 		function() S().minimapHide = not S().minimapHide; M.ApplyShown() end, ns.Kit.HideTip("MapPal") },
@@ -101,7 +141,7 @@ for _, it in ipairs({
 for _, it in ipairs(ITEMS) do if it[1] and not it[3] then it[3] = function() end end end
 
 local function Footer()
-	return "Drop pins: Alt+click the world map, or use its Add pin button. Click any icon on the map to head there. NPC data: " .. (ns.BUILT or "?") .. "."
+	return "Drop pins: Alt+click the world map, or use its Add pin button. Click any icon on the map to head there. NPC data: " .. (ns.BUILT or "?") .. ", vendors: " .. (ns.VENDORS_BUILT or "?") .. "."
 end
 
 local menu = ns.Kit.Menu({ name = "MapPalMenu", title = "MapPal settings", width = 250, items = ITEMS, footer = Footer,
@@ -135,7 +175,9 @@ function M.ApplyShown()
 end
 
 local function OpenMap()
-	if ToggleWorldMap then ToggleWorldMap() elseif WorldMapFrame then WorldMapFrame:SetShown(not WorldMapFrame:IsShown()) end
+	ns.U.MapSafe(function()
+		if ToggleWorldMap then ToggleWorldMap() elseif WorldMapFrame then WorldMapFrame:SetShown(not WorldMapFrame:IsShown()) end
+	end, "The world map")
 end
 M.OpenMap = OpenMap
 
@@ -171,6 +213,7 @@ function M.Init()
 		local t = P.Target()
 		if t then lines[1] = { "Heading to " .. (t.name or "a pin") .. ".", 1, 1, 1 } end
 		lines[#lines + 1] = { "Alt+click the world map to drop a pin.", 0.8, 0.8, 0.8 }
+		lines[#lines + 1] = { "Alt+click a quest item in your bags to head to its turn-in.", 0.8, 0.8, 0.8 }
 		ns.Kit.ButtonTip(self, "MapPal", "the world map with your pins and icons.", "settings.", lines)
 	end)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)

@@ -28,7 +28,14 @@ local function ItemInfo(id)
 	return f(id)
 end
 
+-- Once a minute at most per item: the board redraws when items load, so asking on
+-- every redraw for an item that never loads would go round and round (and makes
+-- item tooltips flicker while the game keeps loading).
+local asked = {}
 local function RequestItem(id)
+	local now = GetTime and GetTime() or 0
+	if asked[id] and now - asked[id] < 60 then return end
+	asked[id] = now
 	if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
 end
 
@@ -103,6 +110,14 @@ function S.FindItem(name)
 	for _, id in ipairs(RecipeItemIds()) do
 		local hit, n = Try(id)
 		if hit then return hit, n end
+	end
+	-- things vendors sell, from MapPal (when it's installed): "Buy 20 Leaded Vial"
+	local mp = rawget(_G, "MapPalAPI")
+	if type(mp) == "table" and type(mp.VendorItem) == "function" then
+		for v in pairs(wanted) do
+			local ok, id, n = pcall(mp.VendorItem, v)
+			if ok and id then S.Remember(id, n); return id, n end
+		end
 	end
 end
 
@@ -911,8 +926,9 @@ local function NextRank(f)
 	return Lower(S.STANDING_NAMES[math.min(8, math.max(5, ((f and f.standing) or 4) + 1))])
 end
 
--- Items matching q: your bags and every item name we've learned.
-local function Items(q)
+-- Items matching q: your bags and every item name we've learned; for "Buy",
+-- also what vendors sell (MapPal, when it's installed).
+local function Items(q, verb)
 	local out, seen = {}, {}
 	if #q < 2 then return out end
 	for _, e in ipairs(ns.Track and ns.Track.Bags() or {}) do
@@ -928,6 +944,16 @@ local function Items(q)
 			if n then
 				seen[id] = true
 				out[#out + 1] = { id = id, name = n, icon = ns.Track and ns.Track.ItemIcon(id) }
+			end
+		end
+	end
+	local mp = rawget(_G, "MapPalAPI")
+	if verb == "buy" and type(mp) == "table" and type(mp.VendorSearch) == "function" then
+		local ok, list = pcall(mp.VendorSearch, q, 8)
+		for _, e in ipairs(ok and type(list) == "table" and list or {}) do
+			if not seen[e.id] then
+				seen[e.id] = true
+				out[#out + 1] = { id = e.id, name = e.name, icon = ns.Track and ns.Track.ItemIcon(e.id), note = "vendors sell it" }
 			end
 		end
 	end
@@ -1073,7 +1099,7 @@ function S.Suggest(input)
 				end
 			end
 		end
-		for _, it in ipairs(Items(iq)) do
+		for _, it in ipairs(Items(iq, verb)) do
 			local n = tonumber(num) or (verb == "sell" and it.count) or 20
 			local text = ITEM_VERBS[verb] .. " " .. n .. " " .. it.name
 			Add({ label = "|cff7ddc5a" .. ITEM_VERBS[verb] .. "|r " .. it.name .. (it.note and (" |cffaaaaaa(" .. it.note .. ")|r") or ""),

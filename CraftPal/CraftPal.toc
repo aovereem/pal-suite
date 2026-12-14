@@ -1,14 +1,15 @@
 ## Interface: 16001
 ## Title: CraftPal
-## Notes: Guild crafting directory. Search who can craft an item and whisper them in one click; see its materials, what you have, AH cost and craft vs buy; a guild craft request board; crafting cooldowns; recipes nobody in the guild has. Works alone; CashPal adds AH prices.
-## Version: 1.3.1
+## Notes: Guild crafting directory. Search who can craft an item and whisper them in one click; see its materials, what you have, AH cost and craft vs buy; a guild craft request board; crafting cooldowns; recipes nobody in the guild has; craft from its own window, cheapest skill points first. Works alone; CashPal adds AH prices, NotePal tracks what to craft.
+## Version: 1.5.2
 ## IconTexture: Interface\Icons\Trade_BlackSmithing
 ## SavedVariables: CraftPalDB
-## OptionalDeps: CashPal
+## OptionalDeps: CashPal, NotePal
 ## AddonCompartmentFunc: CraftPal_OnAddonCompartmentClick
 
 Util.lua
 PalKit.lua
+PalTip.lua
 Scan.lua
 Data.lua
 Comm.lua
@@ -16,6 +17,9 @@ Mats.lua
 Cooldowns.lua
 Board.lua
 Missing.lua
+Level.lua
+ToNotePal.lua
+Craft.lua
 Window.lua
 Tooltip.lua
 Minimap.lua

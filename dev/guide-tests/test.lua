@@ -1,6 +1,6 @@
 local fails = 0
 local function ok(c, m) if c then out("ok   " .. m) else fails = fails + 1; out("FAIL " .. m) end end
-C_AddOns = { GetAddOnMetadata = function(a, k) if k == "SavedVariables" then return a .. "DB" end end }
+C_AddOns = { GetAddOnMetadata = function() return nil end } -- the real game hides SavedVariables
 function InCombatLockdown() return T.combat end
 local errs = {}
 function geterrorhandler() return function(e) errs[#errs + 1] = e; out("ERR " .. tostring(e)) end end

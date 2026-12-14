@@ -105,6 +105,12 @@ ResellPalDB.settings.moversRaid = false
 ns.Window.Show("movers")
 ns.Window.Show("flips")
 ResellPalDB.settings.page = "flips"
+do -- the kit window: money in coin columns, footer, empty state
+	local f = _G.ResellPalWindow
+	eq(f.summary:GetText():find("Showing") ~= nil, true, "footer shows the range")
+	eq(type(f.empty.Set), "function", "kit empty state")
+	eq(f.status:GetText() ~= "", true, "status line")
+end
 
 -- suffix variants
 eq(F.VariantKey("|cff1eff00|Hitem:10253::::::::60::::1:12761:::::|h[X]|h|r"), "10253:12761", "variant key from link")
@@ -115,6 +121,12 @@ eq(F.VariantKey(F.VariantString("10253:12761.99")), "10253:12761.99", "round tri
 ResellPalData.variants = { ["1000:12761"] = "5,1500000|933000:1,950000:1,1600000:2", ["1000:12745"] = "1,100000|1000:3" }
 eq(F.Variant("1000:12761").usual, 1500000, "variant usual")
 eq(F.VariantBases()[1000], true, "variant bases")
+ResellPalData.variants["2000:12724"] = "5,87798|31000:1|87798.87798|37325,28"
+local vv = F.Variant("2000:12724")
+eq(vv.usual, 37325, "newest sale under the middle is planned with"); eq(vv.median, 87798, "middle kept for display"); eq(vv.q25, 37325, "q25 capped")
+ResellPalData.variants["2000:12725"] = "5,87798|31000:1|87798.87798|37325,200"
+eq(F.Variant("2000:12725").usual, 87798, "an old latest sale doesn't move it")
+ResellPalData.variants["2000:12724"], ResellPalData.variants["2000:12725"] = nil, nil
 ResellPalDB.settings.page = "gear"
 local gl = W.Build()
 eq(#gl, 1, "one gear deal (other suffix sold too few)")
@@ -164,6 +176,19 @@ local printed = #T.printed
 S.OnReplicate(); T.RunTimers(); T.RunTimers()
 eq(S.live ~= firstLive, true, "scan with missing details is read again"); eq(S.live.reads, 2, "second read")
 eq(#T.printed, printed, "re-read is quiet")
+eq(S.progress, nil, "progress cleared once the scan is complete")
+-- a scan whose details arrive in batches: one steady % that only goes up
+local savedRep = T.rep
+ResellPalDB.lastRequest = (ResellPalDB.lastRequest or 0) + 1000
+T.rep = { { 2589, 1, 100 }, { false, 1, 100 }, { false, 1, 100 }, { 2589, 1, 100 } }
+S.OnReplicate(); T.RunTimers()
+eq(S.progress, 0.5, "half the auctions had their details")
+T.rep = { { 2589, 1, 100 }, { 2589, 1, 100 }, { false, 1, 100 }, { 2589, 1, 100 } }
+S.OnReplicate(); T.RunTimers()
+eq(S.progress, 0.75, "second pass only moves it up")
+T.rep = savedRep
+S.OnReplicate(); T.RunTimers()
+eq(S.progress, nil, "done once every auction is in")
 local l = S.live.items[2589]
 eq(#l, 2, "own listing left out"); eq(l[1][1], 8000, "unit price"); eq(l[1][2], 2, "qty")
 eq(S.live.items[9999], nil, "untracked item skipped")
@@ -262,6 +287,19 @@ hint.use.scripts.OnClick()
 eq(set, hint.row.price, "Use this price fills it in")
 hooksecurefunc = hadHook
 ResellPalDB.settings.page = "flips"
+
+-- the shared scan progress bar
+local savedAH = AuctionHouseFrame
+AuctionHouseFrame = CreateFrame("Frame")
+_G.PalScanBar = nil
+ns.ScanBar.Set("CashPal", 0.8, "a")
+ns.ScanBar.Set("ResellPal", 0.3, "b")
+eq(PalScanBar.shown, true, "bar shows while reading"); eq(PalScanBar.text.text, "b", "shows the Pal furthest behind")
+ns.ScanBar.Set("ResellPal", nil)
+eq(PalScanBar.shown, true, "still shows for the other Pal")
+ns.ScanBar.Set("CashPal", nil)
+eq(PalScanBar.shown, false, "hidden when both are done")
+AuctionHouseFrame = savedAH
 
 -- menu and window build without errors
 ns.Menu.Toggle(nil)

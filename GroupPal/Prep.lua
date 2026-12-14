@@ -16,11 +16,13 @@ local function Safe(fn, ...)
 	if type(fn) ~= "function" then return nil end
 	return Ret(pcall(fn, ...))
 end
+local GetInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 local ItemInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
 
 -- What's in your bags: counts by item id, food/potion totals and free normal slots.
 function R.Bags()
 	local counts, free, food, potions = {}, 0, 0, 0
+	local grays, grayValue, graySlots = 0, 0, {}
 	local CC = C_Container or {}
 	for bag = 0, (NUM_BAG_SLOTS or 4) do
 		local f, family = Safe(CC.GetContainerNumFreeSlots, bag)
@@ -31,6 +33,14 @@ function R.Bags()
 			if id then
 				local n = info.stackCount or 1
 				counts[id] = (counts[id] or 0) + n
+				if info.quality == 0 and not info.hasNoValue then
+					local sell = select(11, Safe(GetInfo, id))
+					if sell and sell > 0 then
+						grays = grays + 1
+						grayValue = grayValue + sell * n
+						graySlots[#graySlots + 1] = { bag, slot }
+					end
+				end
 				local ok, _, _, _, _, _, classID, sub = pcall(ItemInstant or function() end, id)
 				if ok and classID == 0 then
 					if sub == 5 then food = food + n elseif sub == 1 then potions = potions + n end
@@ -38,7 +48,7 @@ function R.Bags()
 			end
 		end
 	end
-	return { counts = counts, free = free, food = food, potions = potions }
+	return { counts = counts, free = free, food = food, potions = potions, grays = grays, grayValue = grayValue, graySlots = graySlots }
 end
 
 -- Lowest durability over your worn gear, as a percent (nil if nothing has durability).
@@ -97,7 +107,7 @@ end
 
 function R.Checks()
 	local list = {}
-	local function Add(state, text, tip) list[#list + 1] = { state = state, text = text, tip = tip } end
+	local function Add(state, text, tip, key) list[#list + 1] = { state = state, text = text, tip = tip, key = key } end
 	local _, class = Safe(UnitClass, "player")
 	local level = Safe(UnitLevel, "player") or 60
 	local here = R.CurrentDungeon()
@@ -115,17 +125,17 @@ function R.Checks()
 	local low, where = R.LowestDurability()
 	if low then
 		local warnAt = S().repairAt or 50
-		if low < warnAt then Add("warn", ("Repair: %s is at %d%%"):format(where or "a piece", low), "Your most worn piece. Below " .. warnAt .. "% counts as needing repair.")
+		if low < warnAt then Add("warn", ("Repair: %s is at %d%%"):format(where or "a piece", low), "Your most worn piece. Below " .. warnAt .. "% counts as needing repair.", "repair")
 		else Add("ok", ("Gear is in good repair (lowest %d%%)"):format(low)) end
 	end
 
 	local bags = R.Bags()
 	local want = S().bagsAt or 8
-	if bags.free < want then Add("warn", ("Only %d bag slots free"):format(bags.free), "Dungeon loot needs room. Below " .. want .. " free slots counts as short.")
+	if bags.free < want then Add("warn", ("Only %d bag slots free"):format(bags.free), "Dungeon loot needs room. Below " .. want .. " free slots counts as short.", "bags")
 	else Add("ok", ("%d bag slots free"):format(bags.free)) end
 
 	if bags.food > 0 then Add("ok", ("Food and drink: %d"):format(bags.food))
-	else Add("warn", "No food or drink in your bags") end
+	else Add("warn", "No food or drink in your bags", nil, "food") end
 	if bags.potions > 0 then Add("ok", ("Potions: %d"):format(bags.potions))
 	else Add("info", "No potions in your bags") end
 

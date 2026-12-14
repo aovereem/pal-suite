@@ -1,4 +1,4 @@
--- StatsPal 0.5.0: your Statistics (the C window's Statistics tab: kills, deaths, gold...) and any player's, side by side.
+-- StatsPal 0.7.0: your Statistics (the C window's Statistics tab: kills, deaths, gold...) and any player's, side by side.
 -- Other players' stats come from the server the classic way: SetAchievementComparisonUnit -> INSPECT_ACHIEVEMENT_READY
 -- -> GetComparisonStatistic (verified on Forever 2026-11-29). Opens by itself beside the Inspect window.
 local ADDON, ns = ...
@@ -275,15 +275,16 @@ local FUN = { { "hugs", { "number of hugs", "hugs" } }, { "waves", { "total wave
 	{ "LOLs", { "total lols", "lols" } }, { "dances", { "total dances", "dances" } } }
 
 ---------------------------------------------------------------------------
--- Panel
+-- Panel (0.7.0: built from the Pal kit: the game's window, bottom tabs, a
+-- sunken panel, gold section headings, label left / number right)
 ---------------------------------------------------------------------------
 
-local W, H = 700, 560
+local Kit = ns.Kit
+local W, H = 720, 580
 local panel
 local Compare
 local tab = "overview"
-local GREY = "|cff8c8c8c"
-local DASH = "|cff555555-|r"
+local DASH = "-"
 
 local function Icon(name) return "Interface\\Icons\\" .. name end
 
@@ -312,34 +313,28 @@ local function Button(parent, text, w, onClick)
 	return b
 end
 
-local function Line(parent, x1, y, x2, a)
-	local t = parent:CreateTexture(nil, "ARTWORK")
-	t:SetColorTexture(1, 0.82, 0, a or 0.35)
-	t:SetPoint("TOPLEFT", x1, y)
-	t:SetSize(x2 - x1, 1)
-	return t
-end
-
+local IW = W - 24          -- inside the sunken panel
 local function BuildTiles(p)
 	p.tiles = {}
-	local tw = (W - 40) / 4
+	local tw = (IW - 16) / 4
 	for i, def in ipairs(TILES) do
 		local t = CreateFrame("Frame", nil, p.overview)
-		t:SetSize(tw - 8, 56)
-		t:SetPoint("TOPLEFT", (i - 1) * tw, 0)
+		t:SetSize(tw - 8, 48)
+		t:SetPoint("TOPLEFT", 8 + (i - 1) * tw, -8)
 		local ic = t:CreateTexture(nil, "ARTWORK")
-		ic:SetSize(40, 40)
+		ic:SetSize(36, 36)
 		ic:SetPoint("LEFT", 0, 0)
 		ic:SetTexture(Icon(def.icon))
 		ic:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		t.label = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		t.label:SetPoint("TOPLEFT", ic, "TOPRIGHT", 8, 4)
+		t.label = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		t.label:SetPoint("TOPLEFT", ic, "TOPRIGHT", 8, 0)
+		Kit.Paint(t.label, "label")
 		t.label:SetText(def.label)
 		t.value = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-		t.value:SetPoint("TOPLEFT", t.label, "BOTTOMLEFT", 0, -3)
+		t.value:SetPoint("TOPLEFT", t.label, "BOTTOMLEFT", 0, -2)
 		t.sub = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		t.sub:SetPoint("TOPLEFT", t.value, "BOTTOMLEFT", 0, -3)
-		t.sub:SetTextColor(0.6, 0.6, 0.6)
+		t.sub:SetPoint("TOPLEFT", t.value, "BOTTOMLEFT", 0, -2)
+		Kit.Paint(t.sub, "grey")
 		t.def = def
 		t:EnableMouse(true)
 		t:SetScript("OnEnter", function(self)
@@ -353,56 +348,32 @@ local function BuildTiles(p)
 	end
 end
 
-local ROW = 15
+local ROW = 16
+local CW = (IW - 16) / 3   -- column width
 local function BuildSections(p)
 	p.sections = {}
-	local cw = (W - 40) / 3
 	for c, col in ipairs(COLUMNS) do
 		for _, def in ipairs(col) do
 			local sec = { def = def, col = c, rows = {} }
 			local f = CreateFrame("Frame", nil, p.overview)
-			f:SetSize(cw - 14, 30)
+			f:SetSize(CW - 14, 30)
 			sec.frame = f
-			local ic = f:CreateTexture(nil, "ARTWORK")
-			ic:SetSize(18, 18)
-			ic:SetPoint("TOPLEFT", 0, 0)
-			ic:SetTexture(Icon(def.icon))
-			ic:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-			local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-			title:SetPoint("LEFT", ic, "RIGHT", 6, 0)
-			title:SetText(def.title)
-			Line(f, 0, -21, cw - 14)
-			for r = 1, #def.rows do
-				local row = CreateFrame("Frame", nil, f)
-				row:SetSize(cw - 14, ROW)
-				local bg = row:CreateTexture(nil, "BACKGROUND")
-				bg:SetAllPoints()
-				bg:SetColorTexture(1, 1, 1, (r % 2 == 0) and 0.03 or 0)
-				row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-				row.label:SetPoint("LEFT", 4, 0)
-				row.label:SetTextColor(0.85, 0.85, 0.85)
-				row.value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-				row.value:SetPoint("RIGHT", -2, 0)
-				row.value:SetJustifyH("RIGHT")
-				row:EnableMouse(true)
-				row:SetScript("OnEnter", function(self)
-					if not self.statName then return end
-					GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-					GameTooltip:SetText(self.statName, 1, 1, 1)
-					if self.tipMine then GameTooltip:AddLine("You: " .. self.tipMine, 0.7, 0.7, 0.7) end
-					GameTooltip:Show()
-				end)
-				row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-				sec.rows[r] = row
-			end
+			local head = Kit.Section(f, def.title, CW - 14, Icon(def.icon))
+			head:SetPoint("TOPLEFT", 0, 0)
+			for r = 1, #def.rows do sec.rows[r] = Kit.Row(f, CW - 14) end
 			p.sections[#p.sections + 1] = sec
 		end
 	end
-	p.fun = p.overview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	p.fun:SetPoint("BOTTOMLEFT", 0, 0)
-	p.fun:SetWidth(W - 40)
+	p.fun = Kit.Note(p.overview, "", IW - 20)
+	p.fun:SetPoint("BOTTOMLEFT", 10, 8)
 	p.fun:SetJustifyH("CENTER")
-	p.fun:SetTextColor(0.85, 0.8, 0.6)
+end
+
+local function YoursTip(s)
+	return function(tip)
+		tip:SetText(s.name, 1, 1, 1)
+		tip:AddDoubleLine("You", Value(s, "me") or "0", 0.8, 0.8, 0.8, 1, 1, 1)
+	end
 end
 
 local function PaintOverview()
@@ -420,7 +391,6 @@ local function PaintOverview()
 			t.sub:SetText(sub and ((Value(sub, "me") or "0") .. " " .. t.def.subLabel) or "")
 		end
 	end
-	local cw = (W - 40) / 3
 	local y = { 0, 0, 0 }
 	for _, sec in ipairs(p.sections) do
 		local shown = 0
@@ -430,15 +400,13 @@ local function PaintOverview()
 			if s then
 				shown = shown + 1
 				row:ClearAllPoints()
-				row:SetPoint("TOPLEFT", 0, -24 - (shown - 1) * ROW)
-				row.label:SetText(def[1])
-				row.value:SetText(Value(s, who) or DASH)
-				row.value:SetTextColor(1, 1, 1)
+				row:SetPoint("TOPLEFT", 0, -22 - (shown - 1) * ROW)
+				local kind
 				if them then
 					local cmp = Compare(s)
-					if cmp == 1 then row.value:SetTextColor(0.4, 1, 0.4) elseif cmp == -1 then row.value:SetTextColor(1, 0.45, 0.45) end
+					kind = cmp == 1 and "good" or (cmp == -1 and "bad") or nil
 				end
-				row.statName, row.tipMine = s.name, them and (Value(s, "me") or "0") or nil
+				row:Set(def[1], Value(s, who) or DASH, kind, them and YoursTip(s) or { s.name })
 				row:Show()
 			else
 				row:Hide()
@@ -447,9 +415,9 @@ local function PaintOverview()
 		local f = sec.frame
 		if shown > 0 then
 			f:ClearAllPoints()
-			f:SetPoint("TOPLEFT", (sec.col - 1) * cw, -72 - y[sec.col])
+			f:SetPoint("TOPLEFT", 8 + (sec.col - 1) * CW, -66 - y[sec.col])
 			f:Show()
-			y[sec.col] = y[sec.col] + 24 + shown * ROW + 14
+			y[sec.col] = y[sec.col] + 22 + shown * ROW + 12
 		else
 			f:Hide()
 		end
@@ -458,44 +426,44 @@ local function PaintOverview()
 	for _, def in ipairs(FUN) do
 		local s = Find(def[2])
 		local v = Value(s, who)
-		if v then parts[#parts + 1] = v .. " " .. def[1] end
+		if v then parts[#parts + 1] = Kit.Color("white", v) .. " " .. def[1] end
 	end
-	p.fun:SetText(table.concat(parts, "  ·  "))
+	p.fun:SetText(table.concat(parts, "   "))
 end
 
 -- All stats: grouped by the game's own categories
-local LIST_ROWS = 24
+local LIST_ROWS = 27
 local listOffset = 0
 local listItems = {}
 
 local function BuildList(p)
 	local l = p.list
 	l.rows = {}
-	local w = W - 40
+	local w = IW - 16
 	l.h1 = l:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	l.h1:SetPoint("TOPRIGHT", -110, 0)
+	l.h1:SetPoint("TOPRIGHT", -118, -6)
 	l.h2 = l:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	l.h2:SetPoint("TOPRIGHT", -4, 0)
+	l.h2:SetPoint("TOPRIGHT", -12, -6)
 	for r = 1, LIST_ROWS do
 		local row = CreateFrame("Frame", nil, l)
 		row:SetSize(w, ROW)
-		row:SetPoint("TOPLEFT", 0, -16 - (r - 1) * ROW)
-		local bg = row:CreateTexture(nil, "BACKGROUND")
-		bg:SetAllPoints()
-		row.bg = bg
+		row:SetPoint("TOPLEFT", 8, -22 - (r - 1) * ROW)
+		row.head = Kit.Section(row, "", w)
+		row.head:SetAllPoints()
 		row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		row.name:SetPoint("LEFT", 4, 0)
 		row.name:SetWidth(w - 240)
 		row.name:SetJustifyH("LEFT")
 		row.name:SetWordWrap(false)
+		Kit.Paint(row.name, "label")
 		row.a = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		row.a:SetPoint("RIGHT", -110, 0)
 		row.b = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		row.b:SetPoint("RIGHT", -4, 0)
 		l.rows[r] = row
 	end
-	l.pos = l:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	l.pos:SetPoint("TOPLEFT", 0, -20 - LIST_ROWS * ROW)
+	l.pos = Kit.Note(l, "")
+	l.pos:SetPoint("BOTTOMLEFT", 12, 8)
 end
 
 local function PaintList()
@@ -512,32 +480,33 @@ local function PaintList()
 	end
 	listOffset = math.max(0, math.min(listOffset, #listItems - LIST_ROWS))
 	l.h1:SetText(them and (view.info.name or "Them") or "")
-	l.h2:SetText(them and "You" or "You")
+	l.h2:SetText("You")
 	for r = 1, LIST_ROWS do
 		local row, it = l.rows[r], listItems[listOffset + r]
 		if not it then
 			row:Hide()
 		elseif it.header then
-			row.name:SetText(it.header)
-			row.name:SetTextColor(1, 0.82, 0)
+			row.head:SetText(it.header)
+			row.head:Show()
+			row.name:SetText("")
 			row.a:SetText(""); row.b:SetText("")
-			row.bg:SetColorTexture(1, 0.82, 0, 0.12)
 			row:Show()
 		else
+			row.head:Hide()
 			row.name:SetText(it.name)
-			row.name:SetTextColor(0.85, 0.85, 0.85)
 			if them then
 				row.a:SetText(Text(it.them) or DASH)
-				row.b:SetText(GREY .. (Text(it.me) or "-") .. "|r")
+				local cmp = Compare(it)
+				Kit.Paint(row.a, cmp == 1 and "good" or (cmp == -1 and "bad") or "white")
+				row.b:SetText(Kit.Color("grey", Text(it.me) or DASH))
 			else
 				row.a:SetText("")
 				row.b:SetText(Text(it.me) or DASH)
 			end
-			row.bg:SetColorTexture(1, 1, 1, (r % 2 == 0) and 0.03 or 0)
 			row:Show()
 		end
 	end
-	l.pos:SetText(#listItems > 0 and ("%d-%d of %d  (scroll with the mouse wheel)"):format(listOffset + 1,
+	l.pos:SetText(#listItems > 0 and ("%d-%d of %d. Scroll with the mouse wheel."):format(listOffset + 1,
 		math.min(listOffset + LIST_ROWS, #listItems), #listItems) or "")
 end
 
@@ -546,16 +515,25 @@ local function PaintHeader()
 	local them = view.mode == "them"
 	local info = them and view.info or UnitInfo("player")
 	local unit = them and view.unit or "player"
-	if unit and UnitExists(unit) then
-		SetPortraitTexture(p.portrait, unit)
-	end
+	if unit and UnitExists(unit) then Kit.Portrait(p, unit) end
+	p:SetKitTitle(info.name or "?")
 	local color = info.classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[info.classFile]
-	p.who:SetText(info.name or "?")
-	if color then p.who:SetTextColor(color.r, color.g, color.b) else p.who:SetTextColor(1, 1, 1) end
-	p.desc:SetText(("Level %s %s %s"):format(info.level and tostring(info.level) or "?", info.race or "", info.class or ""))
-	p.legend:SetText(them and (GREY .. "|cff66ff66Green|r" .. GREY .. ": more than you, |cffff7373red|r" .. GREY .. ": less. Hover a row for yours.|r") or "")
-	p.status:SetText(status.text)
-	p.status:SetTextColor(unpack(status.color))
+	local class = info.class or ""
+	if color and color.r and class ~= "" then
+		class = ("|cff%02x%02x%02x%s|r"):format(color.r * 255, color.g * 255, color.b * 255, class)
+	end
+	p.desc:SetText(("Level %s %s %s"):format(info.level and tostring(info.level) or "?", info.race or "", class))
+	-- status (asking, errors) wins; else, when comparing, what the colours mean
+	if status.text ~= "" then
+		p.status:SetText(status.text)
+		p.status:SetTextColor(unpack(status.color))
+	elseif them then
+		p.status:SetText(Kit.Color("good", "Green") .. Kit.Color("grey", ": more than you.  ")
+			.. Kit.Color("bad", "Red") .. Kit.Color("grey", ": less. Hover a row for yours."))
+		p.status:SetTextColor(1, 1, 1)
+	else
+		p.status:SetText("")
+	end
 	p.inspect:SetText("Open with Inspect: " .. (db.withInspect and "On" or "Off"))
 	p:SelectTab(tab)
 end
@@ -569,62 +547,40 @@ function Refresh()
 end
 
 local function Build()
-	local p = CreateFrame("Frame", "StatsPalFrame", UIParent, "BackdropTemplate")
-	p:SetSize(W, H)
+	local p = Kit.Window({ name = "StatsPalFrame", title = "StatsPal", width = W, height = H, portrait = true,
+		tabs = { { "overview", "Overview" }, { "list", "All stats" } },
+		onTab = function(name) tab = name; Refresh() end })
+	p:ClearAllPoints()
 	p:SetPoint("CENTER")
-	p:SetFrameStrata("HIGH")
-	p:SetClampedToScreen(true)
-	p:EnableMouse(true)
-	p:SetMovable(true)
-	p:RegisterForDrag("LeftButton")
-	p:SetScript("OnDragStart", p.StartMoving)
-	p:SetScript("OnDragStop", p.StopMovingOrSizing)
-	if p.SetBackdrop then
-		p:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-			edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border", tile = true, tileSize = 32, edgeSize = 32,
-			insets = { left = 10, right = 10, top = 10, bottom = 10 } })
-		p:SetBackdropColor(0.08, 0.1, 0.16, 0.97)
-	end
-	local close = CreateFrame("Button", nil, p, "UIPanelCloseButton")
-	close:SetPoint("TOPRIGHT", -6, -6)
 
-	p.portrait = p:CreateTexture(nil, "ARTWORK")
-	p.portrait:SetSize(48, 48)
-	p.portrait:SetPoint("TOPLEFT", 20, -18)
-	p.who = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	p.who:SetPoint("TOPLEFT", p.portrait, "TOPRIGHT", 12, -6)
-	p.desc = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	p.desc:SetPoint("TOPLEFT", p.who, "BOTTOMLEFT", 0, -4)
-	p.desc:SetTextColor(0.8, 0.8, 0.8)
+	p.desc = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	p.desc:SetPoint("TOPLEFT", 70, -34)
+	Kit.Paint(p.desc, "label")
 
 	local me = Button(p, "Me", 60, ShowMe)
 	local target = Button(p, "Target", 70, function() AskUnit("target") end)
 	local refresh = Button(p, "Refresh", 76, function()
 		if view.mode == "them" and view.unit and UnitExists(view.unit) then AskUnit(view.unit) else ShowMe() end
 	end)
-	refresh:SetPoint("TOPRIGHT", -40, -22)
+	refresh:SetPoint("TOPRIGHT", -12, -28)
 	target:SetPoint("RIGHT", refresh, "LEFT", -4, 0)
 	me:SetPoint("RIGHT", target, "LEFT", -4, 0)
 	p.status = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	p.status:SetPoint("TOPRIGHT", -40, -50)
-	p.status:SetJustifyH("RIGHT")
-	p.legend = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	p.legend:SetPoint("TOPRIGHT", -40, -64)
+	p.status:SetPoint("TOPLEFT", 70, -56)
+	p.status:SetPoint("TOPRIGHT", -12, -56)
+	p.status:SetJustifyH("LEFT")
 
-	-- tabs along the bottom edge, like the game's own windows
-	ns.Kit.AddTabs(p, "StatsPalFrame", { { "overview", "Overview" }, { "list", "All stats" } },
-		function(name) tab = name; Refresh() end)
-	Line(p, 20, -82, W - 20)
+	p.inset = Kit.Inset(p)
+	p.inset:SetPoint("TOPLEFT", 12, -74)
+	p.inset:SetPoint("BOTTOMRIGHT", -12, 36)
 
-	p.overview = CreateFrame("Frame", nil, p)
-	p.overview:SetPoint("TOPLEFT", 20, -94)
-	p.overview:SetPoint("BOTTOMRIGHT", -20, 44)
+	p.overview = CreateFrame("Frame", nil, p.inset)
+	p.overview:SetAllPoints()
 	BuildTiles(p)
 	BuildSections(p)
 
-	p.list = CreateFrame("Frame", nil, p)
-	p.list:SetPoint("TOPLEFT", 20, -92)
-	p.list:SetPoint("BOTTOMRIGHT", -20, 44)
+	p.list = CreateFrame("Frame", nil, p.inset)
+	p.list:SetAllPoints()
 	BuildList(p)
 	p:EnableMouseWheel(true)
 	p:SetScript("OnMouseWheel", function(_, delta)
@@ -637,7 +593,7 @@ local function Build()
 		StatsPal_SetInspectMacro()
 		Refresh()
 	end)
-	p.inspect:SetPoint("BOTTOMLEFT", 18, 16)
+	p.inspect:SetPoint("BOTTOMRIGHT", -12, 8)
 	p.inspect:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText("Open with Inspect", 1, 1, 1)
@@ -648,7 +604,6 @@ local function Build()
 
 	p:SetScript("OnShow", Refresh)
 	p:Hide()
-	table.insert(UISpecialFrames, "StatsPalFrame")
 	return p
 end
 

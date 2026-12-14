@@ -8,11 +8,24 @@
 --   Kit.Coins(copper)    money as numbers with the game's coin pictures
 --   Kit.Tex / Kit.ItemText / Kit.TipHead   pictures inside text and tooltips
 --   Kit.GuideAdd / Kit.GuideOpen   the Pal guide (first-run list of the Pals)
+--   Kit.Window / Kit.AddTabs        the game's window with bottom tabs
+--   Kit.Inset, Section, Row, Money, Badge, Trend, Fact, Note, Empty, Footer
+--                        what goes inside a window (see "The Pal look" below)
 -- Click rules for every Pal's minimap button: left-click = main window (or the
 -- menu when there is no window), right-click = settings, drag = move it.
 local addonName, ns = ...
 local Kit = {}
 ns.Kit = Kit
+
+-- Close buttons. The game's own X hides its window through HideUIPanel, which
+-- in combat goes through a protected frame and is blocked for addon windows
+-- (a Pal window couldn't be closed mid-fight, 2026-12-12). Hiding our own plain
+-- frame directly always works, in or out of combat.
+function Kit.CloseButton(btn, frame)
+	if type(btn) == "table" and btn.SetScript then
+		btn:SetScript("OnClick", function() frame:Hide() end)
+	end
+end
 
 ---------------------------------------------------------------------------
 -- Pictures inside text: coins, item icons, the addon's own icon
@@ -105,6 +118,42 @@ local function Guard(what, fn, ...)
 	if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
+-- Moving frames safely. A frame that holds secure buttons is protected, and
+-- the game blocks StartMoving/StopMovingOrSizing on it in combat. So we only
+-- stop a frame we really started, and if combat began mid-drag we finish
+-- the stop (and the save) once combat ends.
+local pendingStop = {}
+local stopper
+function Kit.BeginMove(f)
+	if InCombatLockdown() and f:IsProtected() then return false end
+	f.palMoving = true
+	f:StartMoving()
+	return true
+end
+function Kit.EndMove(f, after)
+	if not f.palMoving then return false end
+	if InCombatLockdown() and f:IsProtected() then
+		pendingStop[f] = after or true
+		if not stopper then
+			stopper = CreateFrame("Frame")
+			stopper:SetScript("OnEvent", function()
+				for frame, fn in pairs(pendingStop) do
+					pendingStop[frame] = nil
+					frame.palMoving = nil
+					frame:StopMovingOrSizing()
+					if type(fn) == "function" then Guard("move", fn, frame) end
+				end
+			end)
+		end
+		stopper:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return false
+	end
+	f.palMoving = nil
+	f:StopMovingOrSizing()
+	if type(after) == "function" then after(f) end
+	return true
+end
+
 function Kit.OnOff(v) return v and "|cff55ff55on|r" or "|cffff5555off|r" end
 
 ---------------------------------------------------------------------------
@@ -191,6 +240,7 @@ function Kit.Menu(cfg)
 		title:SetText(cfg.title or cfg.name)
 		local close = CreateFrame("Button", nil, m, "UIPanelCloseButton")
 		close:SetPoint("TOPRIGHT", 2, 2)
+		Kit.CloseButton(close, m)
 		-- "?" beside the close button: the Pal guide (what each Pal does)
 		local help = CreateFrame("Button", nil, m)
 		help:SetSize(18, 18)
@@ -389,6 +439,7 @@ end
 -- cfg.pos      function returning the table the position is saved in (or nil)
 -- cfg.tabs     optional { { key, "Text" }, ... }
 -- cfg.onTab    function(key) when a tab is clicked
+-- cfg.portrait  true keeps the round picture at the top left (Kit.Portrait sets it)
 -- Returns the frame; f:SelectTab(key) marks a tab chosen, f:SetTabText(key, text).
 ---------------------------------------------------------------------------
 local function SetTitleText(f, text)
@@ -456,10 +507,12 @@ end
 function Kit.Window(cfg)
 	local ok, f = pcall(CreateFrame, "Frame", cfg.name, UIParent, "ButtonFrameTemplate")
 	if ok and f then
-		if ButtonFrameTemplate_HidePortrait then pcall(ButtonFrameTemplate_HidePortrait, f) end
+		if not cfg.portrait and ButtonFrameTemplate_HidePortrait then pcall(ButtonFrameTemplate_HidePortrait, f) end
 		if ButtonFrameTemplate_HideButtonBar then pcall(ButtonFrameTemplate_HideButtonBar, f) end
 		if type(f.Inset) == "table" then f.Inset:Hide() end
 		SetTitleText(f, cfg.title)
+		local name = cfg.name and (cfg.name .. "CloseButton")
+		Kit.CloseButton(rawget(f, "CloseButton") or (name and _G[name]), f)
 	else
 		f = CreateFrame("Frame", cfg.name, UIParent, "BackdropTemplate")
 		if f.SetBackdrop then
@@ -472,6 +525,7 @@ function Kit.Window(cfg)
 		f.kitTitle:SetText(cfg.title)
 		local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
 		close:SetPoint("TOPRIGHT", -2, -2)
+		Kit.CloseButton(close, f)
 	end
 	f:SetSize(cfg.width, cfg.height)
 	f:SetFrameStrata("HIGH")
@@ -480,9 +534,9 @@ function Kit.Window(cfg)
 	f:EnableMouse(true)
 	f:SetMovable(true)
 	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
+	f:SetScript("OnDragStart", Kit.BeginMove)
 	f:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
+		if not Kit.EndMove(self) then return end
 		local store = cfg.pos and cfg.pos()
 		if store then
 			local p, _, rp, x, y = self:GetPoint()
@@ -497,6 +551,244 @@ function Kit.Window(cfg)
 	Kit.AddTabs(f, cfg.name, cfg.tabs, cfg.onTab)
 	if UISpecialFrames then table.insert(UISpecialFrames, cfg.name) end
 	return f
+end
+
+---------------------------------------------------------------------------
+-- The Pal look for what goes inside a window (2026-12-13): Apple's
+-- rules (one point per screen, the deciding number biggest and lined up,
+-- details on hover) in the game's own look. Class Pals (WarlockPal...) keep
+-- their own look only for their on-screen HUD (WarlockPal's wheel).
+--   Kit.C / Kit.Color(kind, text)   the five colours, one meaning each:
+--       gold = headings, white = the numbers you read, grey = labels and
+--       notes, good = green (upgrade, profit), bad = red (act on it)
+--   Kit.Inset(parent)               grey sunken panel that groups things
+--   Kit.Section(parent, text, w)    gold heading with a faint line under it
+--   Kit.Row(parent, w)              label left (grey), value right (white);
+--                                   row:Set(label, value, kind, tip)
+--   Kit.Money(parent)               gold / silver / copper in their own
+--                                   right-aligned columns so prices line up;
+--                                   m:Set(copper, kind). Kit.MONEY_W wide.
+--   Kit.Badge(kind, text)           "up" / "down" / "best" / "warn" as text
+--   Kit.Trend(now, before)          rising / falling badge (10% or more), "" if steady
+--   Kit.Fact(label, value)          "label value" for footers and status lines
+--   Kit.Note(parent, text, w)       small grey text, wraps
+--   Kit.Empty(parent, title, text)  what an empty list says: why, and what to do
+--   Kit.Footer(f)                   the summary line along the bottom of a window
+---------------------------------------------------------------------------
+Kit.C = {
+	gold = { 1, 0.82, 0 }, white = { 1, 1, 1 }, label = { 0.8, 0.8, 0.8 }, grey = { 0.62, 0.62, 0.62 },
+	good = { 0.12, 1, 0 }, bad = { 1, 0.35, 0.35 },
+}
+Kit.HEX = { gold = "ffffd100", white = "ffffffff", label = "ffcccccc", grey = "ff9d9d9d", good = "ff1eff00", bad = "ffff5a5a" }
+
+function Kit.Color(kind, text)
+	return "|c" .. (Kit.HEX[kind] or Kit.HEX.white) .. tostring(text) .. "|r"
+end
+
+local function Paint(fs, kind)
+	local c = Kit.C[kind] or Kit.C.white
+	fs:SetTextColor(c[1], c[2], c[3])
+end
+Kit.Paint = Paint
+
+function Kit.Inset(parent)
+	local ok, f = pcall(CreateFrame, "Frame", nil, parent, "InsetFrameTemplate")
+	if ok and f then return f end
+	f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+	if f.SetBackdrop then
+		f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+		f:SetBackdropColor(0, 0, 0, 0.5)
+		f:SetBackdropBorderColor(0.4, 0.4, 0.4, 1)
+	end
+	return f
+end
+
+-- A gold heading (optionally with an icon) and a faint gold line. 20 px tall.
+function Kit.Section(parent, text, width, icon)
+	local f = CreateFrame("Frame", nil, parent)
+	f:SetSize(width or 200, 20)
+	local x = 2
+	if icon then
+		f.icon = f:CreateTexture(nil, "ARTWORK")
+		f.icon:SetSize(16, 16)
+		f.icon:SetPoint("LEFT", 2, 1)
+		f.icon:SetTexture(icon)
+		f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		x = 22
+	end
+	f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	f.text:SetPoint("LEFT", x, 1)
+	f.text:SetText(text or "")
+	f.line = f:CreateTexture(nil, "ARTWORK")
+	f.line:SetColorTexture(1, 0.82, 0, 0.25)
+	f.line:SetPoint("BOTTOMLEFT", 0, 0)
+	f.line:SetPoint("BOTTOMRIGHT", 0, 0)
+	f.line:SetHeight(1)
+	function f:SetText(t) self.text:SetText(t) end
+	return f
+end
+
+local function RowTip(self)
+	local tip = rawget(self, "tip")
+	if not tip then return end
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	if type(tip) == "function" then
+		tip(GameTooltip, self)
+	else
+		GameTooltip:SetText(tip[1] or "", 1, 1, 1)
+		for i = 2, #tip do GameTooltip:AddLine(tip[i], 0.8, 0.8, 0.8, true) end
+	end
+	GameTooltip:Show()
+end
+
+-- label left in light grey, value right in white. 16 px tall.
+-- row:Set(label, value, kind, tip): kind colours the value (good, bad,
+-- grey...); tip = { "Title", "line", ... } or function(tooltip, row).
+function Kit.Row(parent, width)
+	local r = CreateFrame("Frame", nil, parent)
+	r:SetSize(width or 200, 16)
+	r.label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.label:SetPoint("LEFT", 4, 0)
+	r.label:SetJustifyH("LEFT")
+	Paint(r.label, "label")
+	r.value = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.value:SetPoint("RIGHT", -4, 0)
+	r.value:SetJustifyH("RIGHT")
+	r:EnableMouse(true)
+	r:SetScript("OnEnter", RowTip)
+	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	function r:Set(label, value, kind, tip)
+		self.label:SetText(label or "")
+		self.value:SetText(value == nil and "-" or tostring(value))
+		Paint(self.value, kind or "white")
+		self.tip = tip
+	end
+	return r
+end
+
+-- Money in three right-aligned columns: 1,234g | 05s | 07c. Leading zero
+-- parts are left blank, so 45s 10c sits under the silver of 12g 05s 00c.
+local COIN_TEX = "|TInterface\\MoneyFrame\\UI-%sIcon:0:0:1:0|t"
+local COL_W = { 48, 30, 30 }
+Kit.MONEY_W = COL_W[1] + COL_W[2] + COL_W[3]
+function Kit.Money(parent, font)
+	local m = CreateFrame("Frame", nil, parent)
+	m:SetSize(Kit.MONEY_W, 16)
+	m.cols = {}
+	local x = 0
+	for i = 3, 1, -1 do
+		local fs = m:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
+		fs:SetJustifyH("RIGHT")
+		fs:SetWidth(COL_W[i])
+		fs:SetPoint("RIGHT", -x, 0)
+		x = x + COL_W[i]
+		m.cols[i] = fs
+	end
+	function m:Set(copper, kind)
+		copper = tonumber(copper)
+		local c = Kit.C[kind] or Kit.C.white
+		for _, fs in ipairs(self.cols) do fs:SetText(""); fs:SetTextColor(c[1], c[2], c[3]) end
+		if not copper then self.cols[3]:SetText("-") return end
+		copper = math.floor(math.abs(copper) + 0.5) * (copper < 0 and -1 or 1)
+		local neg = copper < 0
+		if neg then copper = -copper end
+		local g, s, cp = math.floor(copper / 10000), math.floor((copper % 10000) / 100), copper % 100
+		local sign = neg and "-" or ""
+		if g > 0 then
+			self.cols[1]:SetText(sign .. Thousands(g) .. COIN_TEX:format("Gold"))
+			self.cols[2]:SetText(("%02d"):format(s) .. COIN_TEX:format("Silver"))
+			self.cols[3]:SetText(("%02d"):format(cp) .. COIN_TEX:format("Copper"))
+		elseif s > 0 then
+			self.cols[2]:SetText(sign .. s .. COIN_TEX:format("Silver"))
+			self.cols[3]:SetText(("%02d"):format(cp) .. COIN_TEX:format("Copper"))
+		else
+			self.cols[3]:SetText(sign .. cp .. COIN_TEX:format("Copper"))
+		end
+	end
+	return m
+end
+
+-- Badges are plain text, so they work in rows, tooltips and chat alike.
+local ARROW_UP = "|TInterface\\Buttons\\Arrow-Up-Up:0:0:0:-2|t"
+local ARROW_DOWN = "|TInterface\\Buttons\\Arrow-Down-Up:0:0:0:2|t"
+local TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t"
+local WARN = "|TInterface\\DialogFrame\\UI-Dialog-Icon-AlertNew:0|t"
+function Kit.Badge(kind, text)
+	text = text and tostring(text) or ""
+	if kind == "up" then return ARROW_UP .. Kit.Color("good", text)
+	elseif kind == "down" then return ARROW_DOWN .. Kit.Color("bad", text)
+	elseif kind == "best" then return TICK .. Kit.Color("gold", text ~= "" and text or "BiS")
+	elseif kind == "warn" then return WARN .. Kit.Color("bad", text) end
+	return Kit.Color("grey", text)
+end
+
+-- Rising / falling when the price moved 10% or more; steady says nothing.
+function Kit.Trend(now, before, limit)
+	now, before = tonumber(now), tonumber(before)
+	if not now or not before or before <= 0 then return "" end
+	local ch = now / before - 1
+	limit = limit or 0.10
+	if ch >= limit then return Kit.Badge("up", "rising") end
+	if ch <= -limit then return Kit.Badge("down", "falling") end
+	return ""
+end
+
+function Kit.Fact(label, value, kind)
+	return Kit.Color("grey", label) .. " " .. Kit.Color(kind or "white", value)
+end
+
+function Kit.Note(parent, text, width)
+	local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	Paint(fs, "grey")
+	fs:SetJustifyH("LEFT")
+	if width then fs:SetWidth(width) end
+	fs:SetText(text or "")
+	return fs
+end
+
+-- An empty list says why it's empty and what to do about it.
+function Kit.Empty(parent, title, text)
+	local f = CreateFrame("Frame", nil, parent)
+	f:SetPoint("TOPLEFT", 20, -40)
+	f:SetPoint("TOPRIGHT", -20, -40)
+	f:SetHeight(60)
+	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	f.title:SetPoint("TOP", 0, 0)
+	f.title:SetText(title or "")
+	f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.text:SetPoint("TOP", f.title, "BOTTOM", 0, -6)
+	f.text:SetWidth(320)
+	Paint(f.text, "grey")
+	f.text:SetText(text or "")
+	function f:Set(t, s) self.title:SetText(t or ""); self.text:SetText(s or "") end
+	f:Hide()
+	return f
+end
+
+-- The one summary line along the bottom of a Kit.Window (above its tabs).
+-- Fill it with Kit.Fact pieces joined by spaces.
+function Kit.Footer(f, x)
+	local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	fs:SetPoint("BOTTOMLEFT", x or 16, 12)
+	fs:SetJustifyH("LEFT")
+	Paint(fs, "label")
+	f.kitFooter = fs
+	return fs
+end
+
+-- The round picture at the top left of a Kit.Window made with portrait = true:
+-- a unit ("player", "target") or a texture path.
+function Kit.Portrait(f, what)
+	local tex = rawget(f, "portrait") or (type(rawget(f, "PortraitContainer")) == "table" and f.PortraitContainer.portrait)
+	if type(tex) ~= "table" then return end
+	if type(what) == "string" and not what:find("\\") then
+		if SetPortraitTexture then pcall(SetPortraitTexture, tex, what) end
+	elseif SetPortraitToTexture then
+		pcall(SetPortraitToTexture, tex, what)
+	elseif tex.SetTexture then
+		tex:SetTexture(what)
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -521,10 +813,14 @@ if type(G) ~= "table" then
 	_G.PalGuide = G
 end
 
--- This Pal's saved table, found by the name in its .toc.
+-- This Pal's saved table. Every Pal names it <Pal>DB; the game does not let
+-- addons read the SavedVariables line of a .toc, so that is only a fallback.
 local function SavedTable()
+	if not addonName then return end
+	local t = rawget(_G, addonName .. "DB")
+	if type(t) == "table" then return t end
 	local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-	if type(get) ~= "function" or not addonName then return end
+	if type(get) ~= "function" then return end
 	for _, key in ipairs({ "SavedVariables", "SavedVariablesPerCharacter" }) do
 		local ok, v = pcall(get, addonName, key)
 		if ok and type(v) == "string" then

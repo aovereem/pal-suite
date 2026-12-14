@@ -101,7 +101,7 @@ function U.Item(id)
 	local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 	local name, link, _, _, _, _, _, _, _, icon = get(id)
 	if not name then
-		if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+		PalTip.Ask(id)
 		icon = icon or (GetItemIcon and GetItemIcon(id))
 	end
 	return name, link, icon

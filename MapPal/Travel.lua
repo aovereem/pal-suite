@@ -59,7 +59,7 @@ function T.Flights()
 		local inst, x, y = ns.Geo.World(s[1], s[2], s[3])
 		if inst then
 			local id = ("%d:%d"):format(math.floor(x / 10), math.floor(y / 10))
-			list[#list + 1] = { inst = inst, x = x, y = y, name = s[4], id = id }
+			list[#list + 1] = { inst = inst, x = x, y = y, name = s[4], id = id, mapID = s[1] }
 		end
 	end
 	if #list > 0 then flights = list end
@@ -234,7 +234,12 @@ function T.Say(leg)
 	if not leg then return nil end
 	if leg.kind == "fly" then return "fly to " .. (leg.name or "?") end
 	if leg.kind == "hearth" then return "use your hearthstone" .. (leg.name and (" (" .. leg.name .. ")") or "") end
-	if leg.kind == "ship" then return (leg.name or "boat"):gsub("^%u", string.lower) end
+	if leg.kind == "ship" then
+		local name = leg.name or "boat"
+		local zep = name:find("^Zeppelin")
+		local tex = zep and "|T237612:0|t " or "|T2150419:0:0:0:0:32:32:6:32:9:32|t "
+		return tex .. (name:gsub("^%u", string.lower))
+	end
 end
 
 function T.Init()

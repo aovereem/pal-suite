@@ -11,12 +11,12 @@ local function CostLine(tip, id)
 	if not ns.db.settings.tooltipCost or not ns.Mats.HavePrices() then return end
 	local cost = ns.Mats.Cost("i" .. id)
 	if not cost or cost.missingPrices > 0 then return end
-	tip:AddDoubleLine("   Materials" .. (cost.made > 1 and " (each)" or ""), U.Money(cost.total / cost.made), 0.85, 0.85, 0.85, 1, 1, 1)
+	tip:AddDoubleLine("   Materials" .. (cost.made > 1 and " (each)" or ""), PalTip.Money(cost.total / cost.made), 0.85, 0.85, 0.85, 1, 1, 1)
 	if cost.saving then
 		if cost.saving >= 0 then
-			tip:AddDoubleLine("   Crafting saves", U.Money(cost.saving / cost.made), 0.3, 1, 0.3, 0.3, 1, 0.3)
+			tip:AddDoubleLine("   Crafting saves", PalTip.Money(cost.saving / cost.made), 0.3, 1, 0.3, 0.3, 1, 0.3)
 		else
-			tip:AddDoubleLine("   Buying saves", U.Money(-cost.saving / cost.made), 1, 0.5, 0.5, 1, 0.5, 0.5)
+			tip:AddDoubleLine("   Buying saves", PalTip.Money(-cost.saving / cost.made), 1, 0.5, 0.5, 1, 0.5, 0.5)
 		end
 	end
 end
@@ -36,13 +36,15 @@ function T.Fill(tip, id)
 	end
 	table.sort(online); table.sort(offline)
 	local names = {}
+	local show = PalTip.Shift() and 20 or SHOW
 	for _, who in ipairs(online) do
-		if #names < SHOW then names[#names + 1] = "|cff55ff55" .. U.Short(who) .. "|r" end
+		if #names < show then names[#names + 1] = "|cff55ff55" .. U.Short(who) .. "|r" end
 	end
 	for _, who in ipairs(offline) do
-		if #names < SHOW then names[#names + 1] = "|cff999999" .. U.Short(who) .. "|r" end
+		if #names < show then names[#names + 1] = "|cff999999" .. U.Short(who) .. "|r" end
 	end
 	local more = #online + #offline - #names
+	if more > 0 then PalTip.More(tip, "all crafters") end
 	local text = table.concat(names, ", ") .. (more > 0 and (" +" .. more) or "")
 	ns.Kit.TipHead(tip, "CraftPal")
 	tip:AddDoubleLine("   Guild crafters", text, 0.85, 0.85, 0.85, 1, 1, 1)
@@ -71,4 +73,5 @@ function T.Init()
 	for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
 		if tip and tip.HookScript then tip:HookScript("OnTooltipCleared", function(self) self.craftPalFor = nil end) end
 	end
+	PalTip.Track("craftPalFor")
 end

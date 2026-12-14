@@ -2,9 +2,9 @@
 local ADDON, ns = ...
 local U = ns.U
 
-ns.VERSION = "1.1.0"
+ns.VERSION = "1.5.0"
 
-local DEFAULTS = { share = true, tooltip = true, showOffline = true, minimapHide = false, boardNotice = true, tooltipCost = true }
+local DEFAULTS = { share = true, tooltip = true, showOffline = true, minimapHide = false, boardNotice = true, tooltipCost = true, levelResale = false, quietWindow = true }
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
@@ -41,6 +41,7 @@ frame:SetScript("OnEvent", function(_, event, name)
 		U.Guard("materials", ns.Mats.Init)
 		U.Guard("cooldowns", ns.Cooldowns.Init)
 		U.Guard("the request board", ns.Board.Init)
+		U.Guard("crafting", ns.Craft.Init)
 		U.Guard("the window", ns.Window.Init)
 		U.Guard("the item tooltip", ns.Tooltip.Init)
 		U.Guard("adding the minimap button", ns.Minimap.Init)

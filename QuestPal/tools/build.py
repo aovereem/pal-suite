@@ -48,7 +48,7 @@ apply(quests, faction_table(C+'foreverQuestFixes.lua','LoadDynamic',qk), 'factio
 ik, items = load_raw('data/Forever/foreverItemDB.lua', 'item')
 print('raw items', len(items), file=sys.stderr)
 for path in ['legacy/classicItemFixes.lua','generated/foreverBaseItem.lua','traces/foreverItemTraces.lua','foreverItemFixes.lua']:
-    try: apply(items, fn_return(C+path,'Load',ik), path, only={1,6})
+    try: apply(items, fn_return(C+path,'Load',ik), path, only={1,2,3,6})
     except SystemExit as ex: print(ex, file=sys.stderr)
 # XP
 xp={}
@@ -59,6 +59,31 @@ for iid, it in items.items():
     for q in (it.get(6) or {}).values():
         if isinstance(q,int): rewards.setdefault(q,set()).add(iid)
 def lst(v): return sorted(x for x in (v or {}).values() if isinstance(x,int)) if isinstance(v,dict) else []
+def objectives(e):
+    # what the quest sends you to: mobs to kill, objects to use, where items
+    # drop (first 3 mobs/objects), and an area to explore
+    o=e.get(10); mobs=[]; obs=[]; tr=None
+    def add(l,x):
+        if isinstance(x,int) and x not in l: l.append(x)
+    if isinstance(o,dict):
+        for v in (o.get(1) or {}).values():
+            if isinstance(v,dict): add(mobs,v.get(1))
+        for v in (o.get(5) or {}).values():
+            if isinstance(v,dict): add(mobs,v.get(2))
+        for v in (o.get(2) or {}).values():
+            if isinstance(v,dict): add(obs,v.get(1))
+        for v in (o.get(3) or {}).values():
+            if not isinstance(v,dict): continue
+            it=items.get(v.get(1))
+            if not isinstance(it,dict): continue
+            for x in lst(it.get(2))[:3]: add(mobs,x)
+            for x in lst(it.get(3))[:3]: add(obs,x)
+    t=e.get(9)
+    if isinstance(t,dict) and isinstance(t.get(2),dict):
+        for z,cs in t[2].items():
+            if isinstance(z,int) and isinstance(cs,dict) and isinstance(cs.get(1),dict) and isinstance(cs[1].get(1),(int,float)):
+                tr=[z, round(cs[1][1],1), round(cs[1][2],1), t.get(1) if isinstance(t.get(1),str) else '']; break
+    return dict(m=mobs[:6], o=obs[:4], t=tr)
 res={}
 for qid,e in quests.items():
     if not isinstance(qid,int) or not isinstance(e.get(1),str): continue
@@ -72,8 +97,31 @@ for qid,e in quests.items():
       sk=lst(e.get(18)) if isinstance(e.get(18),dict) else [],
       mr=lst(e.get(19)) if isinstance(e.get(19),dict) else [],
       ev=1 if (e.get(24) or 0)&2 else 0,
-      fb=[lst((e.get(3) or {}).get(k)) if isinstance(e.get(3),dict) else [] for k in (1,2)])
+      fb=[lst((e.get(3) or {}).get(k)) if isinstance(e.get(3),dict) else [] for k in (1,2)],
+      ob=objectives(e),
+      ot=' '.join(x for x in (e.get(8) or {}).values() if isinstance(x,str)) if isinstance(e.get(8),dict) else '')
 # NPCs and objects that start quests: name + where they stand
+def cluster_of(sp, home):
+    # where most of a mob's spawns are: the zone with most spawns (home first
+    # on ties), then the densest spot in it: [zone, x, y, radius] in map %
+    if not isinstance(sp, dict): return None
+    best=None
+    for z,cs in sp.items():
+        if not isinstance(z,int) or not isinstance(cs,dict): continue
+        pts=[(c[1],c[2]) for c in cs.values() if isinstance(c,dict) and isinstance(c.get(1),(int,float)) and c[1]>=0]
+        if pts and (best is None or len(pts)>len(best[1]) or (len(pts)==len(best[1]) and z==home)): best=(z,pts)
+    if not best:
+        # instance spawns have no coordinates (-1, -1): keep the zone
+        zs=[z for z in sp if isinstance(z,int) and isinstance(sp[z],dict) and sp[z]]
+        return [home if home in zs else zs[0], None, None, None] if zs else None
+    z,pts=best
+    if len(pts)>400: pts=pts[::len(pts)//400+1]
+    near=lambda p: [q for q in pts if (q[0]-p[0])**2+(q[1]-p[1])**2<=64]
+    c=max(pts, key=lambda p: len(near(p)))
+    g=near(c); x=sum(q[0] for q in g)/len(g); y=sum(q[1] for q in g)/len(g)
+    d=sorted(((q[0]-x)**2+(q[1]-y)**2)**0.5 for q in g)
+    rad=max(2.0, d[int(len(d)*0.85)] if len(d)>1 else 2.0)
+    return [z, round(x,1), round(y,1), round(rad,1)]
 def spawn_of(sp, home):
     if not isinstance(sp, dict): return None
     zs=[z for z in sp if isinstance(z,int) and isinstance(sp[z],dict) and sp[z]]
@@ -84,14 +132,16 @@ def spawn_of(sp, home):
     return [z, None, None]
 nk, npcs = load_raw('data/Forever/foreverNpcDB.lua', 'npc')
 for path in ['legacy/classicNPCFixes.lua','generated/foreverBaseNpc.lua','traces/foreverNpcTraces.lua','foreverNPCFixes.lua']:
-    apply(npcs, fn_return(C+path,'Load',nk), path, only={1,7,9,13,14,15})
+    apply(npcs, fn_return(C+path,'Load',nk), path, only={1,4,5,7,9,13,14,15})
 apply(npcs, faction_table(C+'legacy/classicNPCFixes.lua','LoadFactionFixes',nk,'npc'), 'npc faction legacy', only={7,9})
 ok_, objs = load_raw('data/Forever/foreverObjectDB.lua', 'object')
 for path in ['legacy/classicObjectFixes.lua','generated/foreverBaseObject.lua','traces/foreverObjectTraces.lua','foreverObjectFixes.lua']:
     try: apply(objs, fn_return(C+path,'Load',ok_), path, only={1,4,5})
     except SystemExit as ex: print(ex, file=sys.stderr)
-need_n=set(); need_o=set()
-for q in res.values(): need_n.update(q['sb'][0]); need_o.update(q['sb'][1]); need_n.update(q['fb'][0]); need_o.update(q['fb'][1])
+need_n=set(); need_o=set(); mob_n=set(); mob_o=set()
+for q in res.values():
+    need_n.update(q['sb'][0]); need_o.update(q['sb'][1]); need_n.update(q['fb'][0]); need_o.update(q['fb'][1])
+    mob_n.update(q['ob']['m']); mob_o.update(q['ob']['o'])
 # flight masters (npcFlags 8) and innkeepers (128) friendly to us, for the turn-in route
 TRAVEL={}
 for i,e in npcs.items():
@@ -103,11 +153,17 @@ for i in need_n:
     e=npcs.get(i)
     if not isinstance(e,dict) or not isinstance(e.get(1),str): continue
     NP[i]=dict(n=e[1], f=e.get(13) if isinstance(e.get(13),str) else '', sub=e.get(14) if isinstance(e.get(14),str) else '', at=spawn_of(e.get(7), e.get(9)))
+for i in mob_n:
+    e=npcs.get(i)
+    if not isinstance(e,dict) or not isinstance(e.get(1),str): continue
+    lv=[e.get(4), e.get(5)] if isinstance(e.get(4),int) else None
+    if i in NP: NP[i]['lv']=lv; continue
+    NP[i]=dict(n=e[1], f=e.get(13) if isinstance(e.get(13),str) else '', sub=e.get(14) if isinstance(e.get(14),str) else '', at=cluster_of(e.get(7), e.get(9)), lv=lv)
 OB={}
-for i in need_o:
+for i in need_o | mob_o:
     e=objs.get(i)
     if not isinstance(e,dict) or not isinstance(e.get(1),str): continue
-    OB[i]=dict(n=e[1], at=spawn_of(e.get(4), e.get(5)))
+    OB[i]=dict(n=e[1], at=spawn_of(e.get(4), e.get(5)) if i in need_o else cluster_of(e.get(4), e.get(5)))
 # zones: areaID -> [uiMapID, display name]
 ZN={}
 zsrc=rd('support/Forever/Zones/areaIdToUiMapId.lua')
@@ -119,6 +175,22 @@ for a,nm in re.findall(r'^\s*\[(\d+)\]\s*=\s*\{\s*"([^"]+)"', rd('support/Foreve
     if a in ZN: ZN[a][1]=nm
     else: ZN[a]=[0,nm]
 print('npcs', len(NP), 'objects', len(OB), 'zones', len(ZN), file=sys.stderr)
-res={'quests':res,'npcs':NP,'objects':OB,'zones':ZN,'travel':TRAVEL}
+# dungeons and raids (quests whose zone is one of these get a dungeon/raid mark)
+NOT_INSTANCE={'Deeprun Tram','Hall of Legends',"Champions' Hall",'Alterac Valley','Warsong Gulch','Arathi Basin'}
+RAIDS={"Onyxia's Lair","Zul'Gurub",'Molten Core','Blackwing Lair',"Temple of Ahn'Qiraj","Ruins of Ahn'Qiraj",'Naxxramas'}
+DG={}
+for a,nm,alts in re.findall(r'^\s*\[(\d+)\]\s*=\s*\{\s*"([^"]+)"\s*,\s*(nil|\{[^}]*\})', rd('support/Forever/Zones/dungeons.lua'), re.M):
+    if nm in NOT_INSTANCE: continue
+    ids=[int(a)]+[int(x) for x in re.findall(r'\d+', alts)] if alts!='nil' else [int(a)]
+    for i in ids: DG[i]=[nm, 1 if nm in RAIDS else 0]
+print('instances', len(DG), file=sys.stderr)
+# instance area IDs (main + alternates) are named after the instance;
+# leftover placeholder names are dropped (the game names them at runtime)
+for i,(nm,_) in DG.items():
+    if i in ZN: ZN[i][1]=nm
+    else: ZN[i]=[0,nm]
+for a in ZN:
+    if ZN[a][1]=='Referenced dungeon area': ZN[a][1]=''
+res={'quests':res,'npcs':NP,'objects':OB,'zones':ZN,'travel':TRAVEL,'dungeons':DG}
 json.dump(res, open(OUT,'w'))
 print('quests out', len(res['quests']), file=sys.stderr)

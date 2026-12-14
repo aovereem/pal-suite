@@ -13,7 +13,7 @@ local TILE = 1600 / 3
 local CHUNK = TILE / 16
 local CELL = CHUNK / 8
 local ORIGIN = 32 * TILE
-local SWIM = 1.6       -- swimming is slower than running
+local SWIM = 8         -- swim only to cross rivers and lakes: open sea (fatigue) is a last resort
 local ROAD = 0.8       -- a learned road is quicker going
 local RUN = 7          -- yards a second on foot: turns a lift's wait and ride into yards
 local DIRS = { [0] = { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 } }
@@ -38,13 +38,44 @@ LinksOf = function(inst)
 		L[k.b] = L[k.b] or {}; L[k.b][k.a] = k
 	end
 	links[inst] = L
+	-- bridges that are buildings, not ground (so the walkable map has a gap there):
+	-- join the ground at both ends, both ways, as a walk across
+	for _, br in ipairs(N.BRIDGES[inst] or {}) do
+		local a, da = N.Nearest(inst, br[1], br[2])
+		local b, db = N.Nearest(inst, br[3], br[4])
+		if a and b and da < 30 and db < 30 then
+			local k = { a = a.id, b = b.id, secs = U.Dist(a.x, a.y, b.x, b.y) / RUN, name = br[5], walk = true }
+			L[a.id] = L[a.id] or {}; L[a.id][b.id] = k
+			L[b.id] = L[b.id] or {}; L[b.id][a.id] = k
+			a.e[#a.e + 1] = b.id; b.e[#b.e + 1] = a.id -- these tiles were read while this list was being made
+		end
+	end
 	return L
 end
 N.LinksOf = LinksOf
+-- From the bridge buildings' own placement in Forever's map files (tools/terrain/bridge.py).
+N.BRIDGES = {
+	[0] = {
+		{ -2468.7, -2425.9, -2275.7, -2430.0, "Thandol Span" }, -- Wetlands <-> Arathi Highlands, the only walk between north and south
+	},
+}
 
 -- decoded[inst][tileKey] = { [chunkIndex 0..255] = { {x, y, swim, edges = {id...}}, ... } }
 local decoded = {}
+local tileCount = {}
+-- After a search, let go of the ground read for it (tens of MB on a long search):
+-- keep at most this many tiles; anything needed again is simply read again.
+local KEEP_TILES = 24
+local function Trim(inst)
+	if (tileCount[inst] or 0) > KEEP_TILES then
+		decoded[inst] = nil
+		tileCount[inst] = 0
+	end
+end
+N.Trim = Trim
+function N.TileCount(inst) return tileCount[inst] or 0 end
 local function Decode(inst, tx, ty)
+	if not links[inst] then LinksOf(inst) end -- first: lifts and bridges (may read tiles itself)
 	local per = decoded[inst]
 	if not per then per = {}; decoded[inst] = per end
 	local key = ty * 64 + tx
@@ -90,6 +121,7 @@ local function Decode(inst, tx, ty)
 		end
 	end
 	per[key] = t
+	tileCount[inst] = (tileCount[inst] or 0) + 1
 	return t
 end
 
@@ -178,46 +210,26 @@ end
 -- finished, N.result = { line = {x1,y1,...}, len, inst } or false (no way found).
 ---------------------------------------------------------------------------
 local job
-local function Push(h, f, id)
-	local i = #h + 1
-	h[i] = { f, id }
-	while i > 1 do
-		local p = math.floor(i / 2)
-		if h[p][1] <= h[i][1] then break end
-		h[p], h[i] = h[i], h[p]; i = p
-	end
-end
-local function Pop(h)
-	local top = h[1]
-	local last = table.remove(h)
-	if #h > 0 then
-		h[1] = last
-		local i = 1
-		while true do
-			local l, r, s = i * 2, i * 2 + 1, i
-			if h[l] and h[l][1] < h[s][1] then s = l end
-			if h[r] and h[r][1] < h[s][1] then s = r end
-			if s == i then break end
-			h[s], h[i] = h[i], h[s]; i = s
-		end
-	end
-	return top
-end
+local Push, Pop = U.HPush, U.HPop
 
 function N.Start(inst, sx, sy, tx, ty)
 	N.ForgetRoads()
 	local a = N.Nearest(inst, sx, sy)
 	local b = N.Nearest(inst, tx, ty)
 	if not a or not b then job = nil; return false end
-	job = { inst = inst, sx = sx, sy = sy, tx = tx, ty = ty, goal = b.id, g = { [a.id] = 0 }, prev = {}, done = {}, heap = {}, steps = 0,
+	job = { inst = inst, sx = sx, sy = sy, tx = tx, ty = ty, goal = b.id, g = { [a.id] = 0 }, prev = {}, done = {}, heap = U.NewHeap(), steps = 0,
 		best = a.id, bestH = U.Dist(a.x, a.y, tx, ty) }
-	Push(job.heap, U.Dist(a.x, a.y, tx, ty) * ROAD, a.id)
+	-- long trips: lean harder on "towards the target" so the search reaches it in time
+	-- (a slightly longer way, but a real one, instead of giving up half way)
+	local far = U.Dist(a.x, a.y, tx, ty)
+	job.hw = far > 6000 and 2 or far > 2500 and 1.5 or ROAD
+	Push(job.heap, far * job.hw, a.id)
 	job.start = a.id
 	return true
 end
 
 function N.Busy() return job ~= nil end
-function N.Cancel() job = nil end
+function N.Cancel() if job then Trim(job.inst) end job = nil end
 
 local MAX_STEPS = 120000
 
@@ -245,31 +257,53 @@ end
 
 -- Runs up to `budget` node expansions. Returns "done", line, len  |  "part", line, len
 -- (no walking way: as close as walking gets, then straight, e.g. a lift or a jump down)  |  "fail"  |  "busy".
-function N.Step(budget)
+function N.Step(budget, ms)
 	local j = job
 	if not j then return "fail" end
 	local inst, heap, g, prev, done = j.inst, j.heap, j.g, j.prev, j.done
-	for _ = 1, budget do
-		if #heap == 0 or j.steps > MAX_STEPS then
+	local stopAt = U.Ms() + (ms or U.SEARCH_MS)
+	for k = 1, budget do
+		if k % 50 == 0 and U.Ms() > stopAt then break end
+		if heap.n == 0 or j.steps > MAX_STEPS then
 			job = nil
-			if j.best and j.bestH > 40 then
+			if j.best and j.best ~= j.start then
+				-- got close (within 40 yd) = arrived, the last bit is a short straight walk;
+				-- otherwise walk as far as the ground goes and guess the rest
 				local line, len = PathTo(j, j.best)
-				return "part", line, len
+				Trim(inst)
+				return j.bestH > 40 and "part" or "done", line, len
 			end
+			Trim(inst)
 			return "fail"
 		end
 		j.steps = j.steps + 1
-		local id = Pop(heap)[2]
+		local id = Pop(heap)
 		if not done[id] then
 			done[id] = true
 			if id == j.goal then
 				job = nil
 				local line, len = PathTo(j, id)
+				Trim(inst)
 				return "done", line, len
 			end
 			local n = NodeById(inst, id)
 			local h = U.Dist(n.x, n.y, j.tx, j.ty)
-			if h < j.bestH then j.best, j.bestH = id, h end
+			if h < j.bestH then j.best, j.bestH, j.bestAt = id, h, j.steps end
+			-- close, and nothing closer for a long while: the rest is a short straight walk
+			if j.bestH <= 40 and j.steps - (j.bestAt or 0) > 15000 then
+				job = nil
+				local line, len = PathTo(j, j.best)
+				Trim(inst)
+				return "done", line, len
+			end
+			-- standing on the spot (the target's own piece of ground may be a ledge
+			-- the map doesn't join up): stop looking
+			if h < 12 then
+				job = nil
+				local line, len = PathTo(j, id)
+				Trim(inst)
+				return "done", line, len
+			end
 			local w = Weight(inst, n)
 			local gn = g[id]
 			for _, m in ipairs(n.e) do
@@ -282,7 +316,7 @@ function N.Step(budget)
 						local ng = gn + step
 						if not g[m] or ng < g[m] then
 							g[m], prev[m] = ng, id
-							Push(heap, ng + U.Dist(o.x, o.y, j.tx, j.ty) * ROAD, m)
+							Push(heap, ng + U.Dist(o.x, o.y, j.tx, j.ty) * j.hw, m)
 						end
 					end
 				end
@@ -291,6 +325,21 @@ function N.Step(budget)
 	end
 	return "busy"
 end
+
+-- The longest unbroken swim along a found way, in yards (sampled every 15 yd).
+function N.LongestSwim(inst, line)
+	local best, cur = 0, 0
+	for i = 1, #line - 3, 2 do
+		local d = U.Dist(line[i], line[i + 1], line[i + 2], line[i + 3])
+		for k = 0, d - 1, 15 do
+			local f = d > 0 and k / d or 0
+			local n = N.Nearest(inst, line[i] + (line[i + 2] - line[i]) * f, line[i + 1] + (line[i + 3] - line[i + 1]) * f)
+			if n and n.swim then cur = cur + 15; if cur > best then best = cur end else cur = 0 end
+		end
+	end
+	return best
+end
+N.SEA = 300 -- a swim longer than this isn't a way on foot (open sea, fatigue)
 
 -- Straighten the staircase that grid steps make: drop points where the way
 -- barely bends, and points so close together they add nothing.

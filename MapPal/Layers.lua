@@ -6,26 +6,30 @@ local _, ns = ...
 local L = {}
 ns.Layers = L
 
-local I = "Interface\\Icons\\"
+-- icons: the game's own minimap tracking / gossip art, by file number (all present in Forever's files)
 -- bits match tools/build.py
 L.LIST = {
 	{ key = "quests", label = "Quests for you", tex = "Interface\\GossipFrame\\AvailableQuestIcon", default = true,
 		tip = "Quest givers with a quest you can pick up now. Done quests are left out. Needs QuestPal." },
-	{ key = "flight", bit = 1, label = "Flight masters", tex = I .. "Ability_Mount_Wyvern_01", default = true },
-	{ key = "inn", bit = 2, label = "Innkeepers", tex = I .. "INV_Misc_Rune_01", default = true },
-	{ key = "repair", bit = 4, label = "Repair", tex = I .. "Trade_BlackSmithing", default = false, tip = "Vendors who repair (they sell things too)." },
-	{ key = "vendor", bit = 8, label = "Vendors", tex = I .. "INV_Misc_Bag_09", default = false, tip = "Food, drink, reagents, trade goods and other merchants." },
-	{ key = "ctrain", bit = 16, label = "Class trainer", tex = I .. "INV_Misc_Book_09", default = true, tip = "Trainers for your class only." },
-	{ key = "ptrain", bit = 32, label = "Other trainers", tex = I .. "Trade_Engineering", default = false, tip = "Profession, weapon, riding and pet trainers." },
-	{ key = "bank", bit = 64, label = "Bankers", tex = I .. "INV_Misc_Coin_01", default = false },
-	{ key = "auction", bit = 128, label = "Auctioneers", tex = I .. "INV_Misc_Coin_17", default = false },
-	{ key = "mail", label = "Mailboxes", tex = I .. "INV_Letter_15", default = false },
-	{ key = "stable", bit = 256, label = "Stable masters", tex = I .. "Ability_Hunter_BeastTraining", default = false },
-	{ key = "battle", bit = 1024, label = "Battlemasters", tex = I .. "INV_BannerPVP_02", default = false },
-	{ key = "guild", bit = 2048, label = "Guild and tabards", tex = I .. "INV_Shirt_GuildTabard_01", default = false },
+	{ key = "flight", bit = 1, label = "Flight masters", tex = 136456, default = true },
+	{ key = "transport", label = "Zeppelins and boats", tex = 237612, default = true,
+		tip = "Zeppelin towers and boat docks, and where each one goes." },
+	{ key = "inn", bit = 2, label = "Innkeepers", tex = 136458, default = true },
+	{ key = "repair", bit = 4, label = "Repair", tex = 136465, default = false, tip = "Vendors who repair (they sell things too)." },
+	{ key = "vendor", bit = 8, label = "Vendors", tex = 132060, default = false, tip = "Food, drink, reagents, trade goods and other merchants." },
+	{ key = "ctrain", bit = 16, label = "Class trainer", tex = 136455, default = true, tip = "Trainers for your class only." },
+	{ key = "ptrain", bit = 32, label = "Other trainers", tex = 136463, default = false, tip = "Profession, weapon, riding and pet trainers." },
+	{ key = "bank", bit = 64, label = "Bankers", tex = 136453, default = false },
+	{ key = "auction", bit = 128, label = "Auctioneers", tex = 136452, default = false },
+	{ key = "mail", label = "Mailboxes", tex = 136459, default = false },
+	{ key = "stable", bit = 256, label = "Stable masters", tex = 136466, default = false },
+	{ key = "battle", bit = 1024, label = "Battlemasters", tex = 136454, default = false },
+	{ key = "guild", bit = 2048, label = "Guild and tabards", tex = 132056, default = false },
 	{ key = "rare", bit = 8192, label = "Rare creatures", tex = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", default = false,
 		tip = "Rare and rare elite creatures, at their known spawn points." },
 }
+L.ZEPPELIN = 237612 -- Interface\Minimap\Vehicle-Air-Horde: a zeppelin seen from above
+L.BOAT = 2150419    -- Interface\Cursor\Ferry: a rowing boat (cropped, see U.ICON_COORDS)
 L.BY_KEY = {}
 for _, l in ipairs(L.LIST) do L.BY_KEY[l.key] = l end
 
@@ -107,6 +111,32 @@ function L.ForMap(mapID)
 		local m = ns.mail
 		for i = 1, #m, 3 do
 			if m[i] == mapID then list[#list + 1] = { x = m[i + 1] / 100, y = m[i + 2] / 100, tex = L.BY_KEY.mail.tex, name = "Mailbox", layer = "mail" } end
+		end
+	end
+	if L.On("transport") and ns.Travel and ns.Travel.LINKS then
+		-- one icon per tower or dock, listing where you can go from it
+		local ends = {}
+		for _, k in ipairs(ns.Travel.LINKS) do
+			if not fac or k.side:find(fac, 1, true) then
+				for dir = 1, 2 do
+					local e, go = dir == 1 and k.a or k.b, dir == 1 and k.name or k.back
+					local mx, my = ns.Geo.MapPos(e.inst, e.x, e.y, mapID)
+					if mx and mx >= 0 and mx <= 1 and my >= 0 and my <= 1 then
+						local zep = go:find("^Zeppelin")
+						local id = e.name .. math.floor(e.x / 10) .. ":" .. math.floor(e.y / 10) -- Orgrimmar has two towers
+						local hit = ends[id]
+						if not hit then
+							hit = { x = mx, y = my, tex = zep and L.ZEPPELIN or L.BOAT, name = e.name, title = zep and "Zeppelin tower" or "Boat dock",
+								lines = {}, layer = "transport" }
+							ends[id] = hit
+							list[#list + 1] = hit
+						end
+						local seen = false
+						for _, l in ipairs(hit.lines) do if l == go then seen = true end end
+						if not seen then hit.lines[#hit.lines + 1] = go end
+					end
+				end
+			end
 		end
 	end
 	if qp then

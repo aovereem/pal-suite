@@ -29,7 +29,7 @@ ns.defaults = {
 	pet = { show = true, alertDead = true, alertLow = true, low = 35 },
 	lifetap = { show = true, mana = 40, health = 60 },
 	ticks = { show = true, stick = true, fsr = true, spark = true, text = true, hideFull = true, combat = false, sound = false, height = 6, width = 150 },
-	panic = { usePlayer = true, usePet = true, player = 35, pet = 30, idle = true, alert = true, size = 44, guard = true, double = true },
+	panic = { usePlayer = true, usePet = true, player = 35, pet = 30, idle = true, alert = true, size = 44 },
 	round = true,
 	art = true,           -- WarlockPal's own drawn art (Art\*.tga); off = plain circles
 	dock = { on = true, style = "ring", gauge = true, btn = 30, panel = true, alerts = true, items = {} },
@@ -242,21 +242,18 @@ end
 -- Dragging a frame that sits in the dock moves the whole dock instead.
 function ns:StartDrag(frame, key)
 	if ns.Dock and ns.Dock:Holds(key) and ns.Dock.frame then
-		ns.Dock.dragging = true
-		ns.Dock.frame:StartMoving()
+		ns.Dock.dragging = ns.Kit.BeginMove(ns.Dock.frame)
 	else
-		frame:StartMoving()
+		ns.Kit.BeginMove(frame)
 	end
 end
 
 function ns:StopDrag(frame, key)
 	if ns.Dock and ns.Dock.dragging then
 		ns.Dock.dragging = false
-		ns.Dock.frame:StopMovingOrSizing()
-		ns:SavePosition(ns.Dock.frame, "dock")
+		ns.Kit.EndMove(ns.Dock.frame, function(f) ns:SavePosition(f, "dock") end)
 	else
-		frame:StopMovingOrSizing()
-		ns:SavePosition(frame, key)
+		ns.Kit.EndMove(frame, function(f) ns:SavePosition(f, key) end)
 	end
 end
 
@@ -449,7 +446,7 @@ local function Help()
 	print("  /wlp hitcap 16 - % spell hit from gear after which hit is worth nothing")
 	print("  /wlp test - show sample CC bars")
 	print("  /wlp reset - reset the frame position")
-	print("  Keybinds: Esc > Key Bindings > AddOns > WarlockPal (Fear/Banish/Seduce/Coil focus)")
+	print("  Keybinds: Esc > Key Bindings > AddOns > WarlockPal (Fear/Banish/Subjugate/Seduce/Coil focus)")
 end
 
 local function Slash(input)
@@ -525,6 +522,9 @@ end
 BINDING_HEADER_WARLOCKPAL = "WarlockPal"
 _G["BINDING_NAME_CLICK WarlockPalCast_fear:LeftButton"] = "Fear mouseover / focus / target"
 _G["BINDING_NAME_CLICK WarlockPalCast_banish:LeftButton"] = "Banish mouseover / focus / target"
+_G["BINDING_NAME_CLICK WarlockPalRing_banish:LeftButton"] = "Banish (dock ring button)"
+_G["BINDING_NAME_CLICK WarlockPalRing_enslave:LeftButton"] = "Subjugate Demon (dock ring button)"
+_G["BINDING_NAME_CLICK WarlockPalCast_enslave:LeftButton"] = "Subjugate Demon mouseover / focus / target"
 _G["BINDING_NAME_CLICK WarlockPalCast_seduce:LeftButton"] = "Seduction on mouseover / focus / target"
 _G["BINDING_NAME_CLICK WarlockPalCast_coil:LeftButton"] = "Death Coil mouseover / focus / target"
 _G["BINDING_NAME_CLICK WarlockPalSummon:LeftButton"] = "Open / close the summon dial"

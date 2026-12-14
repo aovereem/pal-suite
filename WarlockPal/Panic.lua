@@ -23,7 +23,7 @@ local DRIVER = "[@pet,dead] hide; [pet:Voidwalker] show; hide"
 
 local function db() return ns.db.panic end
 
-local button, shield, reveals = nil, nil, {}
+local button, reveals = nil, {}
 local HOME = { "CENTER", "CENTER", 330, -260 } -- out of the way, lower right of center
 local preview = false
 
@@ -35,9 +35,9 @@ function M:Icon()
 	return C.SpellIcon(SACRIFICE[1]) or FALLBACK_ICON
 end
 
--- The macro: [nomod] so a shift-drag to move it never sacrifices the pet.
+-- The macro: only an Alt-click casts, so a stray click never sacrifices the pet.
 function M:Macro()
-	return "/cast [nomod] " .. self:SpellName()
+	return "/cast [mod:alt] " .. self:SpellName()
 end
 
 ---------------------------------------------------------------------------
@@ -97,32 +97,10 @@ end
 -- The button
 ---------------------------------------------------------------------------
 
-M.CLICK_SNIPPET = [[
-	if button == "Keybind" or not owner:GetAttribute("double") then return end
-	if down then
-		if self:GetAttribute("armed") then
-			self:SetAttribute("firing", true)
-			return
-		end
-		return false
-	end
-	if self:GetAttribute("firing") or self:GetAttribute("armed") then
-		self:SetAttribute("firing", nil)
-		self:SetAttribute("armed", nil)
-		return
-	end
-	self:SetAttribute("armed", true)
-	return false
-]]
-M.DISARM_SNIPPET = [[
-	self:SetAttribute("armed", nil)
-	self:SetAttribute("firing", nil)
-]]
-
 local function ShowTip(self)
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	GameTooltip:AddLine("Panic: " .. M:SpellName())
-	GameTooltip:AddLine((db().double and "Double-click" or "Click") .. ": your Voidwalker sacrifices itself and shields you.", 1, 1, 1, true)
+	GameTooltip:AddLine("Alt-click: your Voidwalker sacrifices itself and shields you.", 1, 1, 1, true)
 	GameTooltip:AddLine("It lights up when you or the Voidwalker are low.", 0.8, 0.8, 0.8, true)
 	if not ns.db.locked then GameTooltip:AddLine("Shift-drag to move it", 0.7, 0.7, 0.7) end
 	GameTooltip:Show()
@@ -155,7 +133,7 @@ local function Build()
 	b:SetScript("OnEnter", ShowTip)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-	-- moving: shift-drag only (the macro does nothing with shift held)
+	-- moving: shift-drag only (the macro only casts with Alt held)
 	b:SetMovable(true)
 	b:SetClampedToScreen(true)
 	b:RegisterForDrag("LeftButton")
@@ -168,45 +146,6 @@ local function Build()
 
 	reveals.player = BuildReveal("player")
 	reveals.pet = BuildReveal("pet")
-
-	-- Click guard: a plain (non-secure) frame over the button that swallows
-	-- mouse clicks while nobody is low. Plain frames can be shown and hidden
-	-- any time, even in combat, so the button only takes clicks when lit.
-	-- (The keybind still always works: that's a deliberate press.)
-	shield = CreateFrame("Frame", nil, b)
-	shield:SetAllPoints(b)
-	shield:SetFrameLevel(b:GetFrameLevel() + 10)
-	shield:EnableMouse(true)
-	shield:RegisterForDrag("LeftButton")
-	shield:SetScript("OnDragStart", function()
-		if not ns.db.locked and not InCombatLockdown() and IsShiftKeyDown() then ns:StartDrag(b, "panic") end
-	end)
-	shield:SetScript("OnDragStop", function() ns:StopDrag(b, "panic") end)
-	shield:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:AddLine("Panic: " .. M:SpellName())
-		GameTooltip:AddLine("Locked: clicks do nothing until you or your Voidwalker are low.", 1, 1, 1, true)
-		if not ns.db.locked then GameTooltip:AddLine("Shift-drag to move it", 0.7, 0.7, 0.7) end
-		GameTooltip:Show()
-	end)
-	shield:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	M.shield = shield
-
-	-- Double-click lock (fails closed): the secure snippet below cancels a
-	-- mouse click unless it's the second click in a row while the pointer
-	-- stays on the button. It runs in the game's secure code, so it works in
-	-- combat and doesn't depend on reading health (which the game may hide).
-	-- Each click arrives as a press and a release; the first click's press and
-	-- release are both cancelled (the release arms it), the second goes through.
-	-- Moving off the button or it hiding disarms. The keybind ("Keybind"
-	-- button) skips the lock: pressing a key is never an accident.
-	local guard = CreateFrame("Frame", "WarlockPalSacrificeLock", b, "SecureHandlerBaseTemplate")
-	M.lock = guard
-	if guard.WrapScript then
-		guard:WrapScript(b, "OnClick", M.CLICK_SNIPPET)
-		guard:WrapScript(b, "OnLeave", M.DISARM_SNIPPET)
-		guard:WrapScript(b, "OnHide", M.DISARM_SNIPPET)
-	end
 end
 
 -- Out of combat only: macro, icon, size, thresholds, show/hide driver.
@@ -218,9 +157,8 @@ function M:Apply()
 	self.pendingApply = false
 	local d = db()
 	button:SetAttribute("macrotext", self:Macro())
-	button:SetAttribute("armed", nil)
-	button:SetAttribute("firing", nil)
-	if self.lock then self.lock:SetAttribute("double", d.double and true or nil) end
+	-- the keybind casts with one press, no Alt needed
+	button:SetAttribute("macrotext-Keybind", "/cast " .. self:SpellName())
 	local icon = self:Icon()
 	button.icon:SetTexture(icon)
 	for _, r in pairs(reveals) do
@@ -293,19 +231,15 @@ function M:Update(now)
 
 	local low = (meLow == true) or (petLow == true)
 	if preview and not exists then low = true end
-	-- guard: off when lit, or when the numbers are hidden and we can't tell
-	local unknown = (d.usePlayer and meLow == nil) or (d.usePet and exists and petLow == nil)
-	shield:SetShown(d.guard and not low and not unknown)
 	local pulse = 0.55 + 0.45 * math.abs(math.sin((now or GetTime()) * 4))
 	button.icon:SetAlpha(low and 1 or (d.idle and 0.35 or 0))
 	button.icon:SetDesaturated(not low)
 	button.glow:SetShown(low)
 	button.glow:SetAlpha(pulse)
 	for _, r in pairs(reveals) do r.glow:SetAlpha(pulse) end
-	if button:GetAttribute("armed") then
-		button.label:SetText("click again!")
-	elseif low then
-		button.label:SetText(meLow and petLow and "both low!" or (meLow and "you're low!") or (petLow and "pet low!") or "")
+	if low then
+		local who = meLow and petLow and "both low!" or (meLow and "you're low!") or (petLow and "pet low!") or ""
+		button.label:SetText(who .. "\nAlt-click")
 	else
 		button.label:SetText("")
 	end
@@ -332,7 +266,7 @@ local function Clamp(v) return math.max(1, math.min(99, math.floor(v + 0.5))) en
 ns.Shell:AddPage({
 	key = "panic", label = "Sacrifice button", tool = true, order = 62,
 	short = "panic button: Voidwalker's Sacrifice when you or it are low",
-	desc = "While your Voidwalker is out, a button that lights up and glows when you or your Voidwalker get low. Click it to make the Voidwalker cast Sacrifice and shield you. Works in combat.",
+	desc = "A button that glows when you or your Voidwalker get low. Alt-click it and the Voidwalker sacrifices itself to shield you. Works in combat.",
 	build = function(f, ui)
 		local x, y = 8, -60
 		ui.Check(f, "Light up when I'm low", x, y, function() return db().usePlayer end, function(v) db().usePlayer = v end)
@@ -352,15 +286,9 @@ ns.Shell:AddPage({
 		ui.Note(f, "% health", x + 202, y - 4, 200)
 		y = y - 34
 		ui.Check(f, "Show it faintly when nobody's low", x, y, function() return db().idle end, function(v) db().idle = v end,
-			"Off: the button is invisible until someone is low (it can still be clicked where it sits).")
+			"Off: the button is invisible until someone is low (it can still be Alt-clicked where it sits).")
 		y = y - 26
 		ui.Check(f, "Big alert and sound when it lights up (in combat)", x, y, function() return db().alert end, function(v) db().alert = v end)
-		y = y - 26
-		ui.Check(f, "Only clickable when someone is low", x, y, function() return db().guard end, function(v) db().guard = v end,
-			"Clicks on the button do nothing until you or your Voidwalker are under the limit. When the game hides health numbers (often in combat) this can't tell, so the double-click lock below is the real safety. The keybind always works.")
-		y = y - 26
-		ui.Check(f, "Needs a double-click", x, y, function() return db().double end, function(v) db().double = v; M:Apply() end,
-			"A single click never casts: click twice in a row on the button. Works in combat, whatever the game hides. The keybind casts with one press.", true)
 		y = y - 34
 
 		ui.Label(f, "Size", "GameFontHighlight"):SetPoint("TOPLEFT", x + 4, y - 3)
@@ -376,8 +304,7 @@ ns.Shell:AddPage({
 		reset:SetPoint("LEFT", move, "RIGHT", 6, 0)
 		y = y - 36
 
-		ui.Note(f, "The button only appears while your Voidwalker is out and alive. With \"Needs a double-click\" on, a stray click does nothing. Hold Shift and drag it to move it "
-			.. "(Shift-clicking never casts, so you can't sacrifice by accident while moving it).\n\n"
-			.. "Keybind: Esc > Options > Keybindings > AddOns > WarlockPal (Sacrifice panic button).", x, y, 440)
+		ui.Note(f, "Shows only while your Voidwalker is out. Alt-click it to cast Sacrifice; a plain click does nothing. Shift-drag to move it.\n\n"
+			.. "Keybind: Esc > Options > Keybindings > AddOns > WarlockPal.", x, y, 440)
 	end,
 })

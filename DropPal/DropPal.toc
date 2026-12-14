@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: DropPal
-## Notes: On every item tooltip: which creature or chest drops it best. Target a creature and click the minimap button for its abilities, drops and gold per kill. Works alone; CashPal adds auction prices to gold per kill.
-## Version: 1.3.1
+## Notes: On every item tooltip: which creature or chest drops it best. Click the minimap button for the journal: search any creature or item, see abilities, drops, gold per kill and who drops what. Works alone; CashPal adds auction prices to gold per kill.
+## Version: 2.0.1
 ## OptionalDeps: CashPal
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
 ## SavedVariables: DropPalDB
@@ -9,10 +9,12 @@
 
 Util.lua
 PalKit.lua
+PalTip.lua
 Data.lua
 Enemies.lua
+ItemNames.lua
 Enemy.lua
 Tooltip.lua
-Window.lua
+Journal.lua
 Minimap.lua
 Core.lua

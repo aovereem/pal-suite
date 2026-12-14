@@ -214,8 +214,8 @@ function B.Init()
 	for _, e in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "EQUIPMENT_SETS_CHANGED", "GET_ITEM_INFO_RECEIVED" }) do
 		pcall(ev.RegisterEvent, ev, e)
 	end
-	ev:SetScript("OnEvent", function(_, e)
-		if e == "GET_ITEM_INFO_RECEIVED" and not loading then return end
+	ev:SetScript("OnEvent", function(_, e, _, ok)
+		if e == "GET_ITEM_INFO_RECEIVED" and (not loading or PalTip.Failed(ok)) then return end
 		B.Schedule()
 	end)
 	for _, f in ipairs(Frames()) do

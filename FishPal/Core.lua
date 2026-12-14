@@ -7,7 +7,9 @@ ns.defaults = {
 	clearTarget = true,  -- casting clears your target: Interact picks it before the bobber
 	rangeCheck = true,   -- recast when the game says the bobber is out of Interact range
 	boostSound = true,   -- effects up, music and ambience off while fishing
-	ears = true,         -- effects only while the bobber is in the water, for FishPal Ears
+	quiet = true,        -- fish sounds only: everything else muted, effects only while the bobber is in the water
+	ears = false,        -- also send the inaudible tones the separate FishPal Ears program listens for
+	biteAlerts = false,  -- experimental FISH ON alert and screen flash (guesses, see Finder.lua)
 	alerts = true,       -- play a sound with the on-screen alerts
 	finder = {           -- what the bite finder has learned, see Finder.lua
 		catches = 0,
@@ -64,8 +66,10 @@ local function Help()
 	print("  /fish range - recast when the bobber is out of Interact range: " .. OnOff(db.rangeCheck))
 	print("  /fish sound - louder splash, no music or ambience while fishing: " .. OnOff(db.boostSound))
 	print("  /fish alerts - sounds with the on-screen alerts: " .. OnOff(db.alerts))
+	print("  /fish quiet - fish sounds only, everything else muted while fishing: " .. OnOff(db.quiet))
 	print("  /fish ears - game quiet except while the bobber is in the water, for FishPal Ears: " .. OnOff(db.ears))
 	print("  /fish tone - check FishPal Ears can hear FishPal (its box turns green for a few seconds)")
+	print("  /fish bite on | off - experimental bite alerts: " .. OnOff(db.biteAlerts))
 	print("  /fish bite - bite alert: " .. ns.B:Status() .. " (/fish bite reset to relearn)")
 	print("  /fish beam - light beam on your bobber: " .. OnOff(db.beam) .. " (/fish beam color | lower | higher | size 1.5)")
 	print("  /fish minimap - show or hide the minimap button (left-click it for all of these)")
@@ -136,12 +140,23 @@ function A.sound()
 	U.Print("fishing sound boost: " .. OnOff(db.boostSound))
 end
 
+function A.quiet()
+	local db = ns.db
+	db.quiet = not db.quiet
+	F:ReapplyCVars()
+	if db.quiet then
+		U.Print("fish sounds only " .. OnOff(true) .. ": everything but the splash goes quiet while you fish.")
+	else
+		U.Print("fish sounds only " .. OnOff(false))
+	end
+end
+
 function A.ears()
 	local db = ns.db
 	db.ears = not db.ears
 	F:ReapplyCVars()
 	if db.ears then
-		U.Print("ears mode " .. OnOff(true) .. ": while fishing, game sound effects stay off except while the bobber is in the water, so FishPal Ears only hears the splash. Start WoW with the \"Play WoW\" shortcut to have FishPal Ears come along.")
+		U.Print("ears mode " .. OnOff(true) .. ": game sounds stay off except while the bobber is out, so FishPal Ears hears only the splash.")
 	else
 		U.Print("ears mode " .. OnOff(false))
 	end
@@ -155,8 +170,18 @@ function A.alerts()
 	U.Print("alert sounds: " .. OnOff(db.alerts))
 end
 
+function A.bitealerts()
+	local db = ns.db
+	db.biteAlerts = not db.biteAlerts
+	U.Print("bite alerts (experimental): " .. OnOff(db.biteAlerts) .. (db.biteAlerts
+		and " - FishPal guesses at bites, so expect some missed or false alerts." or ""))
+	ns.UI:Update()
+end
+
 function A.bite(arg)
-	if arg == "reset" then
+	if arg == "on" or arg == "off" then
+		if (arg == "on") ~= (ns.db.biteAlerts == true) then A.bitealerts() end
+	elseif arg == "reset" then
 		ns.B:Reset()
 		U.Print("bite finder reset - catch 2 fish and it will look again.")
 	else

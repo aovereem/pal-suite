@@ -2,11 +2,12 @@
 # and its immunities/resistances.
 # Sources: CMaNGOS classic-db (GPL-3.0): creature spell lists, EventAI casts, loot tables, spell_template;
 # EG Link Forever logs (CC BY 4.0): spells players saw creatures cast on Forever, Forever loot.
-# usage: python3 -I build_enemies.py <ClassicDB.sql> <eg-link-output-wowf dir> <out Enemies.lua> <date>
+# Also each creature's journal facts: level, rank, type, zone, health, armor, melee hit, attack speed.
+# usage: python3 -I build_enemies.py <ClassicDB.sql> <eg-link-output-wowf dir> <pfQuest dir> <out Enemies.lua> <date>
 import sys, os, json, glob, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import sqlread
-CM, EG, OUT, DATE = sys.argv[1:5]
+import sqlread, lualit
+CM, EG, PFQ, OUT, DATE = sys.argv[1:6]
 sql = open(CM, encoding='utf-8', errors='replace').read()
 
 def table(t, key):
@@ -159,8 +160,92 @@ for cid, items in egdrop.items():
         elif (kills >= 20 and n >= 2) or (cid not in ctpl and n >= 1 and kills >= 5):
             dd[it] = (p, False, kills)
 
+# ---- journal facts ----
+spawncount = collections.Counter(); cmap = collections.defaultdict(collections.Counter)
+for r in sqlread.rows(sql, 'creature'):
+    spawncount[r['id']] += 1; cmap[r['id']][r['map']] += 1
+MAPS = {33: "Shadowfang Keep", 34: "The Stockade", 36: "The Deadmines", 43: "Wailing Caverns", 47: "Razorfen Kraul",
+    48: "Blackfathom Deeps", 70: "Uldaman", 90: "Gnomeregan", 109: "Sunken Temple", 129: "Razorfen Downs",
+    189: "Scarlet Monastery", 209: "Zul'Farrak", 229: "Blackrock Spire", 230: "Blackrock Depths", 249: "Onyxia's Lair",
+    289: "Scholomance", 309: "Zul'Gurub", 329: "Stratholme", 349: "Maraudon", 389: "Ragefire Chasm", 409: "Molten Core",
+    429: "Dire Maul", 469: "Blackwing Lair", 509: "Ruins of Ahn'Qiraj", 531: "Temple of Ahn'Qiraj", 533: "Naxxramas",
+    30: "Alterac Valley", 489: "Warsong Gulch", 529: "Arathi Basin"}
+pf_units = lualit.load(PFQ + '/db/units.lua')
+pf_zones = lualit.load(PFQ + '/db/enUS/zones.lua')
+def zone_name(e):
+    c = cmap.get(e)
+    if c:
+        m = c.most_common(1)[0][0]
+        if m in MAPS: return MAPS[m]
+    cc = collections.Counter()
+    for pt in ((pf_units.get(e) or {}).get('coords') or {}).values():
+        if isinstance(pt, dict) and 3 in pt: cc[pt[3]] += 1
+    if cc: return pf_zones.get(cc.most_common(1)[0][0])
+    return None
+egzone = {}; eghp = {}; egmelee = {}; eglv = {}
+for f in sorted(glob.glob(EG + '/data/wowf/*/creatures.json')):
+    for cid, c in json.load(open(f))['creatures'].items():
+        cid = int(cid)
+        for p in c.get('positions', [])[:1]:
+            if p.get('uiMap'): egzone[cid] = p['uiMap']
+        lv = [int(l) for l in c.get('levels', {}) if l.isdigit()]
+        if lv: eglv[cid] = (min(lv + [eglv.get(cid, (999, 0))[0]]), max(lv + [eglv.get(cid, (0, 0))[1]]))
+        cl = c.get('combatLog', {})
+        hp = [v for vs in cl.get('maxHealth', {}).values() for v in vs if v]
+        if hp:
+            a = eghp.get(cid, (10 ** 9, 0)); eghp[cid] = (min(a[0], min(hp)), max(a[1], max(hp)))
+        for lvl, m in cl.get('melee', {}).items():
+            if m.get('low') and m.get('high'):
+                a = egmelee.get(cid, (10 ** 9, 0)); egmelee[cid] = (min(a[0], m['low']), max(a[1], m['high']))
+# Forever's creatures have more health and hit harder than the classic tables at high level: scale the
+# classic numbers by the median Forever/classic ratio of creatures of similar level that players logged.
+import statistics
+def ratios(get_eg, get_cl):
+    band = collections.defaultdict(list)
+    for e, t in ctpl.items():
+        a, b = get_eg(e), get_cl(t)
+        if a and b and b > 0 and t['Rank'] == 0: band[int((t['MinLevel'] + t['MaxLevel']) / 2) // 5].append(a / b)
+    return {k: statistics.median(v) for k, v in band.items() if len(v) >= 3}
+HPR = ratios(lambda e: eghp.get(e, (0, 0))[1] or None, lambda t: t['MaxLevelHealth'])
+DMR = ratios(lambda e: egmelee.get(e, (0, 0))[1] or None, lambda t: t['MaxMeleeDmg'])
+def scale(R, L):
+    k = int(L) // 5
+    for d in (0, -1, 1, -2, 2):
+        if k + d in R: return max(1, R[k + d])
+    return 1
+print('health x by level band', {k * 5: round(v, 2) for k, v in sorted(HPR.items())})
+print('melee x by level band', {k * 5: round(v, 2) for k, v in sorted(DMR.items())})
+zones = []; zidx = {}
+def Z(name):
+    if not name: return ''
+    if name not in zidx: zidx[name] = len(zones) + 1; zones.append(name)
+    return str(zidx[name])
+def facts(e):
+    t = ctpl.get(e)
+    lo, hi = eglv.get(e, (None, None))
+    if t: lo, hi = t['MinLevel'], t['MaxLevel']
+    lvl = '' if lo is None else (str(lo) if lo == hi else '%d-%d' % (lo, hi))
+    rank = t['Rank'] if t else ''
+    ctype = t['CreatureType'] if t else ''
+    zn = zone_name(e)
+    zone = Z(zn) if zn else ('m%d' % egzone[e] if e in egzone else '')
+    L = ((lo or 0) + (hi or 0)) / 2
+    if e in eghp: hp = '%d-%d' % eghp[e] if eghp[e][0] != eghp[e][1] else '%d' % eghp[e][0]
+    elif t and t['MaxLevelHealth']:
+        k = scale(HPR, L); a, b = round(t['MinLevelHealth'] * k), round(t['MaxLevelHealth'] * k)
+        hp = ('~' if k > 1.05 else '') + (('%d-%d' % (a, b)) if a != b else str(a))
+    else: hp = ''
+    if e in egmelee: dmg = '%d-%d' % egmelee[e]
+    elif t and t['MaxMeleeDmg']:
+        k = scale(DMR, L); a, b = max(1, round(t['MinMeleeDmg'] * k)), max(1, round(t['MaxMeleeDmg'] * k))
+        dmg = ('~' if k > 1.05 else '') + '%d-%d' % (a, b)
+    else: dmg = ''
+    armor = t['Armor'] if t and t['Armor'] else ''
+    spd = t['MeleeBaseAttackTime'] if t and t['MeleeBaseAttackTime'] else ''
+    return '%s|%s|%s|%s|%s|%s|%s|%s' % (lvl, rank, ctype, zone, hp, armor, dmg, spd)
+
 # ---- write ----
-MAXDROPS = 14
+MAXDROPS = 20
 def esc(s): return (s or '').replace('\\', '\\\\').replace('"', '\\"').replace('|', '/')
 out = {}
 for e in set(ctpl) | set(egname):
@@ -196,16 +281,22 @@ for e in set(ctpl) | set(egname):
     if t:
         rs = [t['ResistanceFire'], t['ResistanceNature'], t['ResistanceFrost'], t['ResistanceShadow'], t['ResistanceArcane'], t['ResistanceHoly']]
         if any(rs): res = ','.join(str(x) for x in rs)
-    if not (sp or dparts or school or mech or res or coin): continue
+    # every creature that's out in the world gets a journal page, even with nothing else known
+    seen_world = (t and (spawncount[e] or (pf_units.get(e) or {}).get('coords') or t['Rank'] == 3)) or e in egname
+    if not (sp or dparts or school or mech or res or coin or seen_world): continue
     name = (t and t['Name']) or egname.get(e) or ''
     out[e] = '%s|%s|%s|%s|%s|%s|%s|%s' % (esc(name), ','.join(sp), ','.join(dparts), 'w' if e in worldflag else '',
-                                       school or '', mech or '', res, int(round(coin)) or '')
+                                       school or '', mech or '', res, int(round(coin)) or '') + '|' + facts(e)
 lines = ['-- Generated by build_enemies.py on %s. Do not edit by hand.' % DATE,
          '-- Creature spells, loot and immunities: CMaNGOS classic-db (GPL-3.0).',
          '-- Forever casts and drops: Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.',
          '-- name|spells (f = seen cast on Forever)|item:%[:q quest][:nKills on Forever][:xAverage stack]|w world drops|school immune|mechanic immune|res fire,nature,frost,shadow,arcane,holy|copper per kill',
+         '-- |level|rank 0-4|creature type|zone (index into ns.enemyZones, or m<uiMap>)|health (~ = scaled estimate)|armor|melee hit|attack ms',
          'local _, ns = ...', 'ns.ENEMIES_BUILT = "%s"' % DATE, 'ns.enemies = {']
 for e in sorted(out): lines.append('[%d]="%s",' % (e, out[e]))
+lines.append('}')
+lines.append('ns.enemyZones = {')
+for z in zones: lines.append('"%s",' % esc(z))
 lines.append('}')
 open(OUT, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 print('creatures', len(out), 'with spells', sum(1 for v in out.values() if v.split('|')[1]),

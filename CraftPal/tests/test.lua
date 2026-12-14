@@ -212,7 +212,13 @@ local row = CraftPalWindow.buttons[1]
 row:Click()
 local p = CraftPalWindow.panel
 ok(p.lines[1]._shown and p.lines[1].count:GetText():find("3|r/1"), "panel shows bags/need")
-ok(p.summary:GetText():find("Crafting is cheaper"), "panel verdict: " .. tostring(p.summary:GetText()))
+function SumText(p)
+	local parts = {}
+	for _, s in ipairs(p.sums) do if s.label._shown then parts[#parts + 1] = tostring(s.label:GetText()) .. " = " .. tostring(s.value:GetText()) end end
+	parts[#parts + 1] = tostring(p.summary:GetText())
+	return table.concat(parts, "\n")
+end
+ok(SumText(p):find("Crafting is cheaper"), "panel verdict: " .. SumText(p))
 -- whisper still one click on the crafter's name
 TELL = nil
 row.whoBtn:Click()
@@ -304,6 +310,112 @@ ok(defense, "unlearned recipe from the window listed")
 CraftPalWindow.tabs[5]:Click()
 CraftPalWindow.buttons[1]:Click()
 ok(p.summary:GetText():find("last seen on the AH"), "missing panel")
+
+-- ================= leveling planner
+Fire("TRADE_SKILL_SHOW")
+local LV = ns.Level
+ok(LV.MyProfessions()[1] == "Alchemy", "leveling knows my Alchemy")
+local lrows, le = LV.Rows("Alchemy", "", false)
+ok(#lrows == 2, "grey transmute left out: " .. #lrows)
+ok(lrows[1].name == "Elixir of Lion's Strength" and math.abs(lrows[1].perPoint - 440) < 0.01, "cheapest point first (yellow 330/0.75)")
+ok(lrows[2].diff == 0 and lrows[2].perPoint == 640 and lrows[2].canMake == 0, "orange troll elixir, 640 per point, bags short")
+lrows = LV.Rows("Alchemy", "", true)
+ok(lrows[1].name == "Weak Troll's Blood Elixir" and lrows[1].netPerPoint < 0, "selling the result makes troll elixir a profit")
+ok(LV.Header("Alchemy", le, 2):find("Alchemy 230/300"), "header: " .. LV.Header("Alchemy", le, 2))
+PROFS[1] = { "Alchemy", 231, 300 }
+ok(LV.Header("Alchemy", le, 2):find("press Open Alchemy to update"), "stale colours flagged")
+PROFS[1] = { "Alchemy", 230, 300 }
+-- classic words map too
+ok(LV.Norm("optimal") == 0 and LV.Norm("medium") == 1 and LV.Norm("easy") == 2 and LV.Norm("trivial") == 3, "classic difficulty words")
+-- the tab
+ns.db.settings.levelResale = false
+ns.Window.Toggle("leveling")
+CraftPalWindow.search:SetText("")
+CraftPalWindow.search._scripts.OnTextChanged(CraftPalWindow.search)
+ok(CraftPalWindow.profLabel:GetText() == "Alchemy", "my profession picked by default")
+ok(CraftPalWindow.buttons[1].right:GetText():find("per point"), "row shows cost per point: " .. tostring(CraftPalWindow.buttons[1].right:GetText()))
+CraftPalWindow.buttons[2]:Click()
+local ptxt = SumText(p)
+ok(ptxt:find("Cost per skill point") and ptxt:find("Profit per point") and ptxt:find("Points from 1 crafts"), "leveling panel: " .. ptxt)
+-- crafts box scales the table
+p.qty:SetText("3")
+p.qty._scripts.OnTextChanged(p.qty, true)
+ok(p.lines[2].count:GetText():find("/6"), "3 crafts need 6 Earthroot: " .. tostring(p.lines[2].count:GetText()))
+ok(SumText(p):find("Points from 3 crafts"), "points for 3 crafts")
+-- crafting from our window
+ok(ns.Craft.IsOpen("Alchemy"), "the open profession is known after a scan")
+ok(D.Mine().rid.i3382 == 100, "recipe id kept for crafting")
+ok(not p.open._shown and p.craft._shown and p.craftAll._shown, "Craft buttons while Alchemy is open")
+BAGS_OK = true
+CRAFTED = nil
+C_TradeSkillUI.CraftRecipe = function(id, n) CRAFTED = { id, n } end
+CraftPalWindow.buttons[1]:Click()
+local selKey = CraftPalWindow.sel and CraftPalWindow.sel.key
+p.qty:SetText("2")
+p.craft:Click()
+ok(CRAFTED and CRAFTED[1] == D.Mine().rid[selKey] and CRAFTED[2] == 2, "Craft calls the game with the recipe and count: " .. tostring(CRAFTED and CRAFTED[1]))
+ok(ns.db.diag.lastCraft.how == "CraftRecipe" and ns.db.diag.lastCraft.ok, "craft attempt logged")
+TradeSkillFrame = MakeFrame()
+ns.db.settings.quietWindow = true
+local alpha
+TradeSkillFrame.SetAlpha = function(self, a) alpha = a end
+Fire("TRADE_SKILL_CLOSE")
+ok(not ns.Craft.IsOpen("Alchemy"), "closing the profession is noticed")
+ok(p.open._shown and p.open:GetText() == "Open Alchemy" and not p.craft._shown, "Open button replaces Craft when closed")
+p.open._scripts.PreClick(p.open)
+Fire("TRADE_SKILL_SHOW")
+ok(alpha == 0, "the game's window is hidden when we open it")
+ok(ns.Craft.IsOpen("Alchemy"), "open again after our click")
+CraftPalWindow:Hide()
+ok(alpha == 1 and not ns.Craft.IsOpen("Alchemy"), "closing our window closes the profession and restores the game's window")
+Fire("TRADE_SKILL_SHOW")
+ok(alpha == 1, "opening it yourself shows the game's window")
+ns.Window.Toggle("leveling")
+Fire("TRADE_SKILL_CLOSE")
+ns.Window.Refresh()
+ok(p.open._shown, "Open button back")
+Fire("PLAYER_REGEN_DISABLED")
+ok(not p.open._shown, "Open button leaves the window before combat")
+Fire("PLAYER_REGEN_ENABLED")
+ok(p.open._shown, "and comes back after")
+ok(ns.Craft.SpellFor("Mining") == "Smelting" and ns.Craft.SpellFor("Herbalism") == nil, "profession spells")
+local herb = false
+for _, b in ipairs(CraftPalWindow.profIcons) do if b._shown and b.prof == "Herbalism" then herb = true end end
+ok(not herb, "gathering skills not offered for crafting")
+CraftPalWindow.buttons[1]:Click()
+
+-- breakdown through what I craft myself (Earthroot made from 3 Linen here, as a stand-in for bolts)
+ns.Mats.Learn("i2449", 1, { { 2589, 3 } })
+D.Mine().rec.Alchemy.i[2449] = true
+local tree, raw = ns.Mats.Tree("i3382", 2)
+-- Earthroot: need 4, have 1 -> craft 3 -> 9 Linen
+local earth
+for _, r in ipairs(tree) do if r.id == 2449 then earth = r end end
+ok(earth and earth.crafts == 3 and raw[2589] == 9 and raw[2447] == 2 and raw[2449] == nil, "breakdown to raw materials")
+CraftPalWindow.buttons[2]:Click()
+ok(p.lines[3].name:GetText():find("craft") or p.lines[2].name:GetText():find("craft"), "in-between craft marked in the table")
+
+-- NotePal tracking (optional)
+ok(not ns.ToNotePal.Available(), "no NotePal: buttons off")
+ok(p.b1._shown and p.b1:GetText() == "Track recipe", "track button shown")
+NP = {}
+NotePalAPI = { Set = function(src, key, f) assert(src == "CraftPal"); NP[key] = f end,
+	Clear = function(src, group) for k, v in pairs(NP) do if v.group == group then NP[k] = nil end end end }
+ok(ns.ToNotePal.TrackRecipe("i3382", 2), "track recipe")
+ok(NP["step:i3382:2449"] and NP["step:i3382:2449"].text == "Craft 3 Earthroot" and NP["step:i3382:2449"].order == 1, "in-between craft first: " .. tostring(NP["step:i3382:2449"] and NP["step:i3382:2449"].text))
+ok(NP["craft:i3382"].text == "Craft 2 Weak Troll's Blood Elixir" and NP["craft:i3382"].order == 2, "then the recipe")
+ok(ns.ToNotePal.TrackMaterials("i3382", 2), "track materials")
+local rawTexts = {}
+for k, f in pairs(NP) do if k:match("^raw:") then rawTexts[#rawTexts + 1] = f.text end end
+table.sort(rawTexts)
+out("raw tasks: " .. table.concat(rawTexts, " | "))
+ok(#rawTexts == 3, "three raw materials (peacebloom, linen, vial)")
+ns.ToNotePal.TrackMaterials("i3382", 5)
+local n = 0
+for k in pairs(NP) do if k:match("^raw:") then n = n + 1 end end
+ok(n == 3, "tracking again replaces the old list")
+NotePalAPI = nil
+ok(p.sub:GetText():find("orange"), "panel says orange")
 
 -- menu still works with the new rows
 for _, r in ipairs(CraftPalMenu.rows) do r:Click() end

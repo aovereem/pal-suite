@@ -158,7 +158,7 @@ end
 ns.Shell:AddPage({
 	key = "tracker", label = "DoT tracker", tool = true, order = 35,
 	short = "which mobs need their DoTs refreshed",
-	desc = "A list of every mob you've put DoTs on, with the time left on each, soonest to run out on the left. Red icon = that DoT ran out and the mob is still up. Your target's name is gold.",
+	desc = "Every mob with your DoTs on it and the time left on each. Red icon = a DoT ran out on a live mob. Your target is gold.",
 	build = function(f, ui)
 		local x, y = 8, -60
 		ui.Check(f, "Show the tracker", x, y, function() return db().show end, function(v) db().show = v end)
@@ -171,7 +171,6 @@ ns.Shell:AddPage({
 		local test = ui.Button(f, "Show sample", 120, function() M:Test() end)
 		test:SetPoint("TOPLEFT", x, y)
 		y = y - 34
-		ui.Note(f, "Mobs leave the list when they die, or 20 seconds after their last DoT runs out. Drag the list (when "
-			.. "frames are unlocked) to move it.", x, y, 440)
+		ui.Note(f, "Mobs drop off when they die or 20 seconds after their last DoT ends. Unlock frames to drag the list.", x, y, 440)
 	end,
 })

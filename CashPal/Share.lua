@@ -180,7 +180,7 @@ local function OnData(who, c, body)
 		end
 	end
 	local st = streams[who]
-	if st then st.at, st.n = GetTime(), st.n + n end
+	if st then st.at, st.n, st.c = GetTime(), st.n + n, c end
 	if n > 0 then
 		r.guildLast = { who = who, t = now, n = ((r.guildLast and r.guildLast.who == who and now - r.guildLast.t < 900) and r.guildLast.n or 0) + n }
 		if ns.Bags then ns.Bags.Schedule() end
@@ -225,6 +225,17 @@ function S.Init()
 		if not S.Hello() and tries < 4 then C_Timer.After(20, Try) end
 	end
 	C_Timer.After(10, Try)
+end
+
+-- A guildie's price stream we are hearing now: who, and how far along (0..1), or nil.
+function S.Incoming()
+	if not GetTime then return nil end
+	local now = GetTime()
+	for who, st in pairs(streams) do
+		if now - st.at < 60 and st.to > st.from then
+			return who, math.max(0, math.min(1, ((st.c or st.from) - st.from) / (st.to - st.from)))
+		end
+	end
 end
 
 -- The menu's line about the guild.

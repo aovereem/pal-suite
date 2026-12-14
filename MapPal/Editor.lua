@@ -54,7 +54,7 @@ local function Build()
 		local t = b:CreateTexture(nil, "ARTWORK")
 		t:SetAllPoints()
 		t:SetTexture(ic[1])
-		if ic[1]:find("^Interface\\Icons\\") then t:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+		if type(ic[1]) == "string" and ic[1]:find("^Interface\\Icons\\") then t:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
 		b.sel = b:CreateTexture(nil, "OVERLAY")
 		b.sel:SetTexture("Interface\\Buttons\\CheckButtonHilight")
 		b.sel:SetBlendMode("ADD")

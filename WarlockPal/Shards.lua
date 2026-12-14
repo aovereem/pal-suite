@@ -336,7 +336,7 @@ ns.Shell:AddPage({
 		y = y - 26
 		ui.Check(f, "Auto-delete shards over the limit", x, y, function() return db().auto end,
 			function(v) db().auto = v; M.refused = {}; M:Scan(); M:Arm(); M:Redraw() end,
-			"When you have more than \"Keep at most\", your next key press or click deletes one extra shard (the game allows one per press). Keys and clicks still work as normal.")
+			"Over your limit, each key press or click also deletes one extra shard (the game allows one per press). Your keys still work as normal.")
 		y = y - 34
 
 		ui.Label(f, "Shard bag", "GameFontNormal"):SetPoint("TOPLEFT", x + 4, y)
@@ -392,8 +392,6 @@ ns.Shell:AddPage({
 			delNote:SetText(("%d shards, %d extra"):format(M.count, n))
 		end)
 		y = y - 34
-		ui.Note(f, "Extra = shards outside the shard bag once it's full, plus any over your limit. Each click (the counter icon "
-			.. "or this button) deletes one: the game allows only one item delete per click or key press. Auto-delete "
-			.. "uses your next key presses instead.", x, y, 450)
+		ui.Note(f, "Extra = shards over your limit or outside a full shard bag. Each click deletes one (the game allows one per click).", x, y, 450)
 	end,
 })

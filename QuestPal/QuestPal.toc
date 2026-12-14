@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: QuestPal
-## Notes: What to do next: quests you can pick up now (by zone, with who gives them), which ones you've already done, and where each quest leads. Works alone; NotePal can hold your turn-in route.
-## Version: 1.8.2
+## Notes: Available quests by zone with their quest givers, completed quests, and where each quest chain leads. Works alone; NotePal can hold your turn-in route.
+## Version: 1.14.1
 ## OptionalDeps: NotePal
 ## IconTexture: Interface\Icons\INV_Misc_Book_08
 ## SavedVariables: QuestPalDB
@@ -14,10 +14,13 @@ Chain.lua
 Guide.lua
 Api.lua
 Rewards.lua
+Cards.lua
+Dungeons.lua
 Route.lua
 View.lua
 Panels.lua
 Tracking.lua
 Window.lua
+Keys.lua
 Minimap.lua
 Core.lua

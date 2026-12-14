@@ -1,6 +1,7 @@
 <Bindings>
 	<Binding name="CLICK WarlockPalCast_fear:LeftButton" header="WARLOCKPAL" category="ADDONS"/>
 	<Binding name="CLICK WarlockPalCast_banish:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK WarlockPalCast_enslave:LeftButton" category="ADDONS"/>
 	<Binding name="CLICK WarlockPalCast_seduce:LeftButton" category="ADDONS"/>
 	<Binding name="CLICK WarlockPalCast_coil:LeftButton" category="ADDONS"/>
 	<Binding name="CLICK WarlockPalDot_corruption:LeftButton" category="ADDONS"/>

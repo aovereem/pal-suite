@@ -11,8 +11,13 @@ local M = ns:NewModule("Sheet", "sheet")
 local Shell = ns.Shell
 local ui = Shell.ui
 
-local W, H = 860, 560
-local PURPLE = { 0.58, 0.51, 0.79 }
+-- Looks like the game's own windows (the Pal kit in PalKit.lua,
+-- 2026-12-13): the game's framed window with the round portrait, tabs along
+-- the bottom, gold headings, grey sunken panels. Only the wheel keeps the
+-- warlock look.
+local Kit = ns.Kit
+local W, H = 860, 580
+local TOP = -66          -- where the gear starts, under the portrait
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 local QUALITY = {
 	[0] = { 0.62, 0.62, 0.62 }, [1] = { 1, 1, 1 }, [2] = { 0.12, 1, 0 }, [3] = { 0, 0.44, 0.87 },
@@ -35,7 +40,8 @@ local BOTTOM = {
 }
 M.SLOTS = { LEFT = LEFT, RIGHT = RIGHT, BOTTOM = BOTTOM }
 
-local frame, cells, statRows, tabs = nil, {}, {}, {}
+local frame, cells, statRows = nil, {}, {}
+local BuildToggle
 local passthrough = false
 
 ---------------------------------------------------------------------------
@@ -61,31 +67,15 @@ local function Fill(tex, r, g, b, a)
 	tex:SetVertexColor(r, g, b, a or 1)
 end
 
--- A 1px border round a frame, coloured later with SetBorder.
-local function AddBorder(f)
-	f.edges = {}
-	for i, p in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
-		{ "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
-		local t = f:CreateTexture(nil, "OVERLAY")
-		t:SetTexture(FLAT)
-		t:SetPoint(p[1])
-		t:SetPoint(p[2])
-		if p[3] then t:SetWidth(p[3]) else t:SetHeight(p[4]) end
-		f.edges[i] = t
-	end
-	function f:SetBorder(r, g, b, a)
-		for _, t in ipairs(self.edges) do t:SetVertexColor(r, g, b, a or 1) end
-	end
-	f:SetBorder(0.25, 0.25, 0.3, 1)
-end
-
-local function Panel(parent)
-	local p = CreateFrame("Frame", nil, parent)
-	p.bg = p:CreateTexture(nil, "BACKGROUND")
-	p.bg:SetAllPoints()
-	Fill(p.bg, 0, 0, 0, 0.35)
-	AddBorder(p)
-	return p
+-- The game's item-button border, tinted by quality (like bags and the
+-- game's own character window) instead of a flat 1px line.
+local function IconFrame(f)
+	local t = f:CreateTexture(nil, "OVERLAY")
+	t:SetTexture("Interface\\Common\\WhiteIconFrame")
+	t:SetAllPoints()
+	f.iconFrame = t
+	function f:SetBorder(r, g, b, a) self.iconFrame:SetVertexColor(r, g, b, a or 1) end
+	f:SetBorder(0.5, 0.5, 0.5, 1)
 end
 
 local function Text(parent, template, size)
@@ -161,6 +151,10 @@ end
 
 local function BadgeClick(self)
 	local d = self.data
+	if d and d.pick and not d.isWorn and ns.BisNote and ns.BisNote.Click(d.pick) then
+		if self:IsMouseOver() then ns.Bis.ShowTip(self) end
+		return
+	end
 	if d and d.pick and IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
 		local _, link = Safe((C_Item and C_Item.GetItemInfo) or GetItemInfo, d.pick.item.id)
 		if link then ChatEdit_InsertLink(link) end
@@ -194,11 +188,11 @@ local function BuildCell(parent, def, side, x, y, width)
 	box.bg = box:CreateTexture(nil, "BACKGROUND")
 	box.bg:SetAllPoints()
 	Fill(box.bg, 0, 0, 0, 0.6)
-	AddBorder(box)
+	IconFrame(box)
 	c.box = box
 	c.icon = box:CreateTexture(nil, "ARTWORK")
-	c.icon:SetPoint("TOPLEFT", 2, -2)
-	c.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+	c.icon:SetPoint("TOPLEFT", 1, -1)
+	c.icon:SetPoint("BOTTOMRIGHT", -1, 1)
 	c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 	c:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 	local hl = c:GetHighlightTexture()
@@ -207,7 +201,8 @@ local function BuildCell(parent, def, side, x, y, width)
 	c.name = Text(c, "GameFontHighlightSmall")
 	c.name:SetWidth(width - 112)
 	c.name:SetWordWrap(false)
-	c.sub = Text(c, "GameFontDisableSmall")
+	c.sub = Text(c, "GameFontHighlightSmall")
+	Kit.Paint(c.sub, "grey")
 	c.sub:SetWidth(width - 112)
 	if side == "right" then
 		c.name:SetPoint("TOPRIGHT", box, "TOPLEFT", -6, -4)
@@ -226,7 +221,7 @@ local function BuildCell(parent, def, side, x, y, width)
 	b.bg = b:CreateTexture(nil, "BACKGROUND")
 	b.bg:SetAllPoints()
 	Fill(b.bg, 0, 0, 0, 0.6)
-	AddBorder(b)
+	IconFrame(b)
 	b.icon = b:CreateTexture(nil, "ARTWORK")
 	b.icon:SetPoint("TOPLEFT", 1, -1)
 	b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -275,7 +270,7 @@ local function ShowCell(c, info)
 		c.icon:SetDesaturated(true)
 		c.name:SetText(c.label)
 		c.name:SetTextColor(0.5, 0.5, 0.5)
-		c.box:SetBorder(0.25, 0.25, 0.3, 1)
+		c.box:SetBorder(0.4, 0.4, 0.4, 1)
 		c.sub:SetText("empty")
 	end
 
@@ -292,13 +287,13 @@ local function ShowCell(c, info)
 	b:SetBorder(q[1], q[2], q[3], 1)
 	local gain = d.pick.score - (d.worn and d.worn.score or 0)
 	if d.isWorn then
-		b.gain:SetText("|cffffd100BiS|r")
+		b.gain:SetText(Kit.Badge("best"))
 		b.icon:SetAlpha(1)
 	elseif gain > 0.05 then
-		b.gain:SetText("|cff33ff33+" .. ns.Bis.Fmt(gain) .. "|r")
+		b.gain:SetText(Kit.Badge("up", ns.Bis.Fmt(gain)))
 		b.icon:SetAlpha(1)
 	else
-		b.gain:SetText("|cff888888ok|r")
+		b.gain:SetText("")   -- what you wear is fine: say nothing
 		b.icon:SetAlpha(0.45)
 	end
 	b:Show()
@@ -380,37 +375,24 @@ local SECTIONS = {
 M.SECTIONS = SECTIONS
 
 local function BuildStats(parent)
-	local p = Panel(parent)
-	p:SetPoint("TOPRIGHT", -8, -58)
-	p:SetSize(214, 452)
-	local y = -6
+	local p = Kit.Inset(parent)
+	p:SetPoint("TOPRIGHT", -10, TOP)
+	p:SetSize(214, 448)
+	local y = -8
 	for _, sec in ipairs(SECTIONS) do
-		local bar = p:CreateTexture(nil, "ARTWORK")
-		bar:SetPoint("TOPLEFT", 4, y)
-		bar:SetPoint("TOPRIGHT", -4, y)
-		bar:SetHeight(18)
-		Fill(bar, PURPLE[1], PURPLE[2], PURPLE[3], 0.28)
-		local head = Text(p, "GameFontNormalSmall")
-		head:SetPoint("TOPLEFT", 10, y - 3)
-		head:SetText(sec[1]:upper())
-		y = y - 22
+		local head = Kit.Section(p, sec[1], 196)
+		head:SetPoint("TOPLEFT", 9, y)
+		y = y - 24
 		for _, def in ipairs(sec[2]) do
-			local row = CreateFrame("Frame", nil, p)
-			row:SetPoint("TOPLEFT", 6, y)
-			row:SetSize(202, 17)
-			row.label = Text(row, "GameFontHighlightSmall")
-			row.label:SetPoint("LEFT", 4, 0)
-			row.label:SetText(def[1])
-			row.label:SetTextColor(0.8, 0.8, 0.8)
-			row.value = Text(row, "GameFontHighlightSmall")
-			row.value:SetPoint("RIGHT", -4, 0)
-			row.value:SetJustifyH("RIGHT")
+			local row = Kit.Row(p, 200)
+			row:SetPoint("TOPLEFT", 7, y)
+			row:Set(def[1], "")
+			row.tip = def[3] and { def[1], def[3] } or nil
 			row.get = def[2]
-			if def[3] then ui.Tip(row, def[1], def[3]) ; row:EnableMouse(true) end
 			statRows[#statRows + 1] = row
-			y = y - 17
+			y = y - 16
 		end
-		y = y - 6
+		y = y - 8
 	end
 	return p
 end
@@ -421,7 +403,7 @@ end
 
 local function BuildModel(parent)
 	local m = CreateFrame("PlayerModel", nil, parent)
-	m:SetPoint("TOPLEFT", 246, -58)
+	m:SetPoint("TOPLEFT", 246, TOP)
 	m:SetSize(148, 366)
 	m.facing = 0
 	m:EnableMouse(true)
@@ -454,7 +436,13 @@ local function Refresh()
 	local class = Safe(UnitClass, "player") or "Warlock"
 	frame.title:SetText(name)
 	frame.sub:SetText(("Level %s %s %s"):format(level, race, class))
-	if SetPortraitTexture then pcall(SetPortraitTexture, frame.portrait, "player") end
+	Kit.Portrait(frame, "player")
+	for _, p in ipairs(M.PANELS) do
+		if p.frame and p.frame:IsShown() then
+			local ok, err = pcall(p.paint, p.frame)
+			if not ok then ns:Report("Character sheet " .. p.label, err) end
+		end
+	end
 	if not frame.char:IsShown() then return end
 
 	local info, picks
@@ -484,7 +472,7 @@ local function Refresh()
 		end
 		if n > 0 then avg = sum / n end
 	end
-	if avg then parts[#parts + 1] = ("Item level |cffffffff%.1f|r"):format(avg) end
+	if avg then parts[#parts + 1] = Kit.Fact("Item level", ("%.1f"):format(avg)) end
 	local low
 	for _, c in ipairs(cells) do
 		local cur, max = Safe(GetInventoryItemDurability, c.slot)
@@ -492,7 +480,7 @@ local function Refresh()
 	end
 	if low then
 		local col = low < 0.25 and "ff3333" or (low < 0.6 and "ffd100" or "ffffff")
-		parts[#parts + 1] = ("Durability |cff%s%d%%|r"):format(col, math.floor(low * 100 + 0.5))
+		parts[#parts + 1] = "Durability" .. (" |cff%s%d%%|r"):format(col, math.floor(low * 100 + 0.5))
 	end
 	if info then
 		local have, best, up = 0, 0, 0
@@ -505,11 +493,13 @@ local function Refresh()
 			end
 		end
 		if best > 0 then
-			parts[#parts + 1] = ("Best in slot |cffffffff%d%%|r, %d upgrade%s (level %d)"):format(
-				math.floor(have / best * 100 + 0.5), up, up == 1 and "" or "s", picks.level)
+			parts[#parts + 1] = Kit.Fact("Best in slot", ("%d%%"):format(math.floor(have / best * 100 + 0.5)))
+			if up > 0 then
+				parts[#parts + 1] = Kit.Color("good", ("%d upgrade%s"):format(up, up == 1 and "" or "s"))
+			end
 		end
 	end
-	frame.footer:SetText(table.concat(parts, "     "))
+	frame.footer:SetText(table.concat(parts, "      "))
 	local m = frame.model
 	if m.dirty and m.SetUnit then
 		m.dirty = false
@@ -520,15 +510,34 @@ end
 M.Refresh = Refresh
 
 local function SelectTab(key)
-	ns.db.sheet.tab = key
-	frame.char:SetShown(key == "char")
-	frame.bis:SetShown(key == "bis")
-	for _, t in ipairs(tabs) do
-		local on = t.key == key
-		t.line:SetShown(on)
-		t.text:SetTextColor(on and 1 or 0.7, on and 0.82 or 0.7, on and 0 or 0.7)
+	if InCombatLockdown() and (key == "char" or frame.char:IsShown()) then
+		-- the Character tab holds secure slot buttons: it can't be shown or
+		-- hidden mid-fight (the other tabs can switch among themselves)
+		key = frame.char:IsShown() and "char" or ns.db.sheet.tab
+	else
+		if not InCombatLockdown() then frame.char:SetShown(key == "char") end
+		frame.bis:SetShown(key == "bis")
+		for _, p in ipairs(M.PANELS) do
+			if p.frame then p.frame:SetShown(key == p.key) end
+		end
 	end
+	ns.db.sheet.tab = key
+	if frame.SelectTab then frame:SelectTab(key) end
 	Refresh()
+end
+
+-- Our own versions of the game's tabs (SheetTabs.lua adds Reputation,
+-- Skills, PvP, Currency): def = { key, label, build(frame), paint(frame),
+-- game = the game's subframe it replaces }. A game tab without one of ours
+-- still opens the game's window (or StatsPal for Statistics, if loaded).
+M.PANELS = {}
+function M:AddPanel(def)
+	self.PANELS[#self.PANELS + 1] = def
+end
+local function PanelFor(sub)
+	for _, p in ipairs(M.PANELS) do
+		if p.game == sub then return p end
+	end
 end
 
 -- The game's own character window tabs. On Forever (Camelot UI) they are
@@ -542,6 +551,13 @@ M.GAME_TABS = GAME_TABS
 
 -- Opens the game's own character window on one of its tabs.
 local function OpenGameTab(sub)
+	if sub == "StatisticsFrame" and type(rawget(_G, "StatsPal_OnAddonCompartmentClick")) == "function" then
+		-- our own StatsPal is the statistics window when it's installed
+		frame:Hide()
+		local ok, err = pcall(StatsPal_OnAddonCompartmentClick, nil, "RightButton")
+		if not ok then ns:Report("Character sheet tab", err) end
+		return
+	end
 	if InCombatLockdown() then
 		ns:Print("the game doesn't let addons open its character window in combat")
 		return
@@ -560,50 +576,115 @@ local function OpenGameTab(sub)
 end
 M.OpenGameTab = OpenGameTab
 
-local function AddTab(label, key, onClick)
-	local t = CreateFrame("Button", nil, frame)
-	t.key = key
-	t.text = Text(t, "GameFontNormal")
-	t.text:SetPoint("CENTER", 0, 1)
-	t.text:SetText(label)
-	local w = (t.text.GetStringWidth and t.text:GetStringWidth() or 60)
-	if type(w) ~= "number" or w < 20 then w = 60 end
-	t:SetSize(w + 20, 24)
-	t.line = t:CreateTexture(nil, "ARTWORK")
-	t.line:SetPoint("BOTTOMLEFT", 4, 0)
-	t.line:SetPoint("BOTTOMRIGHT", -4, 0)
-	t.line:SetHeight(2)
-	Fill(t.line, PURPLE[1], PURPLE[2], PURPLE[3], 1)
-	t.line:Hide()
-	t:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-	t:SetScript("OnClick", onClick)
-	tabs[#tabs + 1] = t
-	return t
-end
-
--- Right to left from the gear button.
-local function LayoutTabs()
-	local prev
-	for _, t in ipairs(tabs) do
-		t:ClearAllPoints()
-		if prev then t:SetPoint("RIGHT", prev, "LEFT", -2, 0) else t:SetPoint("TOPRIGHT", -56, -14) end
-		prev = t
-	end
-end
-
--- Laid out right to left, so the game's tabs go in first (rightmost).
+-- Tabs along the bottom like the game's own character window: Character,
+-- Best in slot, then the game's tabs (which open the game's window there).
 local function BuildTabs()
-	for k = #GAME_TABS, 1, -1 do
-		local label, sub = GAME_TABS[k][1], GAME_TABS[k][2]
-		local t = AddTab(label, "game" .. k, function() OpenGameTab(sub) end)
-		ui.Tip(t, label, "Opens the game's own character window on this tab. Its Character tab brings you back here.")
+	local list = { { "char", "Character" }, { "bis", "Best in slot" } }
+	for k, t in ipairs(GAME_TABS) do
+		local p = PanelFor(t[2])
+		list[#list + 1] = { p and p.key or ("game" .. k), t[1] }
 	end
-	AddTab("Best in slot", "bis", function() SelectTab("bis") end)
-	AddTab("Character", "char", function() SelectTab("char") end)
+	Kit.AddTabs(frame, "WarlockPalSheet", list, function(key)
+		local k = key:match("^game(%d+)$")
+		if k then OpenGameTab(GAME_TABS[tonumber(k)][2]) else SelectTab(key) end
+	end)
+	for i, b in ipairs(frame.kitTabs or {}) do
+		local k = b.key:match("^game(%d+)$")
+		if k then
+			local sub = GAME_TABS[tonumber(k)][2]
+			ui.Tip(b, GAME_TABS[tonumber(k)][1], sub == "StatisticsFrame"
+				and "Opens StatsPal if it's installed, else the game's own Statistics window."
+				or "Opens the game's own character window on this tab. Its Character tab brings you back here.")
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Opening in combat. The slots are secure buttons, so addon code can't show
+-- or hide the sheet mid-fight; secure snippets can. The C key(s) are
+-- override-bound to WarlockPalSheetToggle, whose snippet shows or hides the
+-- sheet, in or out of combat. While the sheet is open, Esc is bound (by a
+-- snippet too) to the secure close button.
+---------------------------------------------------------------------------
+
+local toggle, keyOwner
+
+BuildToggle = function(f)
+	toggle = CreateFrame("Button", "WarlockPalSheetToggle", UIParent, "SecureHandlerClickTemplate")
+	toggle:RegisterForClicks("AnyDown", "AnyUp")
+	toggle:SetFrameRef("sheet", f)
+	toggle:SetAttribute("_onclick", [[
+		if not down then return end
+		local sheet = self:GetFrameRef("sheet")
+		if sheet:IsShown() then sheet:Hide() else sheet:Show() end
+	]])
+	local wrapped = SecureHandlerWrapScript and pcall(function()
+		SecureHandlerWrapScript(f, "OnShow", toggle, [[
+			owner:SetBindingClick(true, "ESCAPE", "WarlockPalSheetClose")
+		]])
+		SecureHandlerWrapScript(f, "OnHide", toggle, [[
+			owner:ClearBinding("ESCAPE")
+		]])
+	end)
+	-- A snippet only runs when the sheet is shown by secure code (the C key).
+	-- Shown by addon code (character button, settings), set Esc from here too,
+	-- on the same owner so the hide snippet clears it even in combat.
+	f:HookScript("OnShow", function()
+		if not InCombatLockdown() and SetOverrideBindingClick then
+			pcall(SetOverrideBindingClick, toggle, true, "ESCAPE", "WarlockPalSheetClose", "LeftButton")
+		end
+	end)
+	f:HookScript("OnHide", function()
+		if not InCombatLockdown() and SetOverrideBinding then
+			pcall(SetOverrideBinding, toggle, true, "ESCAPE", nil)
+		end
+	end)
+	if not wrapped and UISpecialFrames then
+		table.insert(UISpecialFrames, "WarlockPalSheet")
+	end
+	keyOwner = CreateFrame("Frame")
+end
+
+local boundKeys
+-- Points the game's Character keys (C by default) at our toggle. Out of
+-- combat only; asked again after combat if needed.
+function M:ApplyKeys()
+	if not keyOwner then return end
+	if InCombatLockdown() then
+		M.keysPending = true
+		return
+	end
+	M.keysPending = false
+	local keys = {}
+	if ns.db.sheet.replace and GetBindingKey then
+		keys = { GetBindingKey("TOGGLECHARACTER0") }
+	end
+	local sig = table.concat(keys, ",")
+	if sig == boundKeys then return end -- binding changes fire UPDATE_BINDINGS again
+	boundKeys = sig
+	if ClearOverrideBindings then ClearOverrideBindings(keyOwner) end
+	for _, key in ipairs(keys) do
+		if SetOverrideBindingClick then SetOverrideBindingClick(keyOwner, false, key, "WarlockPalSheetToggle", "LeftButton") end
+	end
 end
 
 local function Build()
-	local f = CreateFrame("Frame", "WarlockPalSheet", UIParent)
+	-- the game's framed window (portrait, title bar); a plain frame if this
+	-- game version has no ButtonFrameTemplate
+	local ok, f = pcall(CreateFrame, "Frame", "WarlockPalSheet", UIParent, "ButtonFrameTemplate")
+	if not (ok and f) then
+		f = CreateFrame("Frame", "WarlockPalSheet", UIParent, "BackdropTemplate")
+		if f.SetBackdrop then
+			f:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+				edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 24,
+				insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+		end
+	end
+	if ButtonFrameTemplate_HideButtonBar then pcall(ButtonFrameTemplate_HideButtonBar, f) end
+	if type(rawget(f, "Inset")) == "table" then f.Inset:Hide() end
+	-- the template's X hides through HideUIPanel (blocked in combat): ours below is secure
+	local gameClose = rawget(f, "CloseButton") or _G.WarlockPalSheetCloseButton
+	if type(gameClose) == "table" and gameClose.Hide then gameClose:Hide() end
 	f:SetSize(W, H)
 	f:SetPoint("CENTER", 0, 40)
 	f:SetFrameStrata("HIGH")
@@ -612,38 +693,48 @@ local function Build()
 	f:EnableMouse(true)
 	f:SetClampedToScreen(true)
 	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
+	f:SetScript("OnDragStart", ns.Kit.BeginMove)
 	f:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		ns:SavePosition(self, "sheet")
+		ns.Kit.EndMove(self, function(fr) ns:SavePosition(fr, "sheet") end)
 	end)
-	f.bg = f:CreateTexture(nil, "BACKGROUND")
-	f.bg:SetAllPoints()
-	Fill(f.bg, 0.04, 0.04, 0.06, 0.95)
-	AddBorder(f)
-	f:SetBorder(PURPLE[1], PURPLE[2], PURPLE[3], 0.8)
-	local headBg = f:CreateTexture(nil, "BORDER")
-	headBg:SetPoint("TOPLEFT", 1, -1)
-	headBg:SetPoint("TOPRIGHT", -1, -1)
-	headBg:SetHeight(46)
-	Fill(headBg, PURPLE[1], PURPLE[2], PURPLE[3], 0.12)
 	frame = f
 
-	f.portrait = f:CreateTexture(nil, "ARTWORK")
-	f.portrait:SetSize(36, 36)
-	f.portrait:SetPoint("TOPLEFT", 10, -6)
-	ns:Mask(f.portrait)
-	f.title = Text(f, "GameFontNormalLarge")
-	f.title:SetPoint("TOPLEFT", 54, -9)
-	f.sub = Text(f, "GameFontHighlightSmall")
-	f.sub:SetPoint("TOPLEFT", 54, -29)
-	f.sub:SetTextColor(0.75, 0.75, 0.75)
+	-- The window's border and title bar are child frames drawn above the
+	-- window itself, so the name, X and gear go on a layer above them.
+	local top = CreateFrame("Frame", nil, f)
+	top:SetAllPoints()
+	local lvl = f:GetFrameLevel()
+	for _, k in ipairs({ "NineSlice", "TitleContainer", "PortraitContainer", "CloseButton", "TopTileStreaks" }) do
+		local c = rawget(f, k)
+		if type(c) == "table" and c.GetFrameLevel then lvl = math.max(lvl, c:GetFrameLevel()) end
+	end
+	if type(gameClose) == "table" and gameClose.GetFrameLevel then lvl = math.max(lvl, gameClose:GetFrameLevel()) end
+	top:SetFrameLevel(lvl + 5)
+	f.top = top
 
-	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-	close:SetPoint("TOPRIGHT", -2, -2)
-	local gear = CreateFrame("Button", nil, f)
-	gear:SetSize(18, 18)
-	gear:SetPoint("TOPRIGHT", -34, -17)
+	-- name in the title bar, level/race/class under it beside the portrait
+	f.title = Text(top, "GameFontNormal")
+	f.title:SetPoint("TOP", 0, -5)
+	f.title:SetJustifyH("CENTER")
+	f.sub = Text(f, "GameFontHighlightSmall")
+	f.sub:SetPoint("TOPLEFT", 66, -32)
+	Kit.Paint(f.sub, "label")
+
+	-- secure, so it also closes the sheet in combat
+	local close = CreateFrame("Button", "WarlockPalSheetClose", f, "SecureHandlerClickTemplate")
+	close:SetFrameLevel(lvl + 6)
+	close:SetSize(24, 24)
+	close:SetPoint("TOPRIGHT", 2, 1)
+	close:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
+	close:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
+	close:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
+	close:RegisterForClicks("AnyUp")
+	close:SetFrameRef("sheet", f)
+	close:SetAttribute("_onclick", [[ self:GetFrameRef("sheet"):Hide() ]])
+	f.close = close
+	local gear = CreateFrame("Button", nil, top)
+	gear:SetSize(16, 16)
+	gear:SetPoint("TOPRIGHT", -24, -3)
 	gear:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
 	gear:SetHighlightTexture("Interface\\Buttons\\UI-OptionsButton", "ADD")
 	gear:SetScript("OnClick", function() Shell:Open("sheet") end)
@@ -652,54 +743,59 @@ local function Build()
 	-- Character tab
 	f.char = CreateFrame("Frame", nil, f)
 	f.char:SetAllPoints()
-	for i, def in ipairs(LEFT) do BuildCell(f.char, def, "left", 12, -58 - (i - 1) * 46) end
-	for i, def in ipairs(RIGHT) do BuildCell(f.char, def, "right", 398, -58 - (i - 1) * 46) end
-	for i, def in ipairs(BOTTOM) do BuildCell(f.char, def, i == 3 and "right" or "left", 12 + (i - 1) * 208, -432, 200) end
+	for i, def in ipairs(LEFT) do BuildCell(f.char, def, "left", 12, TOP - (i - 1) * 46) end
+	for i, def in ipairs(RIGHT) do BuildCell(f.char, def, "right", 398, TOP - (i - 1) * 46) end
+	for i, def in ipairs(BOTTOM) do BuildCell(f.char, def, i == 3 and "right" or "left", 12 + (i - 1) * 208, TOP - 374, 200) end
 	f.model = BuildModel(f.char)
 	BuildStats(f.char)
-	local legend = Text(f.char, "GameFontDisableSmall")
-	legend:SetPoint("TOPLEFT", 14, -484)
-	legend:SetWidth(610)
-	legend:SetText("Small icons: the best-in-slot pick for each slot (hover for where it drops). |cff33ff33+N|r = score gain, |cffffd100BiS|r = you wear it. Drag the model to turn it.")
+	local legend = Kit.Note(f.char, "Small icon beside a slot: the best pick for it. " .. Kit.Badge("up", "N") .. Kit.Color("grey", " = better by N, ")
+		.. Kit.Badge("best") .. Kit.Color("grey", " = you wear it. Hover for where it drops, Alt+click to add it to NotePal."), 610)
+	legend:SetPoint("TOPLEFT", 14, TOP - 426)
 	ui.OnRefresh(function() legend:SetShown(ns.db.sheet.bis) end)
 
 	-- Best in slot tab
 	f.bis = CreateFrame("Frame", nil, f)
-	f.bis:SetPoint("TOPLEFT", 180, -52)
+	f.bis:SetPoint("TOPLEFT", 180, TOP + 6)
 	f.bis:SetSize(480, 460)
 	f.bis:Hide()
 	ns.Bis:BuildList(f.bis, -4)
 
+	-- our Reputation, Skills, PvP and Currency tabs
+	for _, pdef in ipairs(M.PANELS) do
+		local pf = Kit.Inset(f)
+		pf:SetPoint("TOPLEFT", 12, TOP + 6)
+		pf:SetPoint("BOTTOMRIGHT", -12, 34)
+		pf:Hide()
+		pdef.frame = pf
+		local ok, err = pcall(pdef.build, pf)
+		if not ok then ns:Report("Character sheet " .. pdef.label, err) end
+	end
+
 	-- footer
-	local line = f:CreateTexture(nil, "ARTWORK")
-	line:SetPoint("BOTTOMLEFT", 1, 32)
-	line:SetPoint("BOTTOMRIGHT", -1, 32)
-	line:SetHeight(1)
-	Fill(line, PURPLE[1], PURPLE[2], PURPLE[3], 0.4)
-	f.footer = Text(f, "GameFontHighlightSmall")
-	f.footer:SetPoint("BOTTOMLEFT", 14, 12)
-	f.footer:SetTextColor(0.8, 0.8, 0.8)
+	f.footer = Kit.Footer(f, 16)
 
 	BuildTabs()
 	ns:RestorePosition(f, "sheet", { "CENTER", "CENTER", 0, 40 }, true)
 	f:SetScript("OnShow", function()
 		f.model.dirty = true
-		pcall(LayoutTabs)
-		SelectTab(ns.db.sheet.tab == "bis" and "bis" or "char")
+		local t = ns.db.sheet.tab
+		local known = t == "char" or t == "bis"
+		for _, p in ipairs(M.PANELS) do known = known or p.key == t end
+		SelectTab(known and t or "char")
 		if PlaySound and SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_OPEN then pcall(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_OPEN) end
 	end)
 	f:SetScript("OnHide", function()
 		if PlaySound and SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_CLOSE then pcall(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_CLOSE) end
 	end)
 	f:Hide()
-	if UISpecialFrames then table.insert(UISpecialFrames, "WarlockPalSheet") end
+	BuildToggle(f)
 end
 
 -- The slots are secure buttons, so the window can't be shown, hidden or
 -- moved in combat: it closes as combat starts and opens again after.
 local function CombatRefuse()
 	if not InCombatLockdown() then return false end
-	ns:Print("the character sheet opens after combat (press C for the game's window)")
+	ns:Print("in combat the character sheet opens with C only")
 	return true
 end
 
@@ -754,23 +850,14 @@ function M:Init()
 		PaperDollFrame:HookScript("OnShow", TakeOver)
 	end
 	ns.Bis.OnChanged = function() M:Soon() end
-	-- fires just before the combat lockdown starts: last chance to hide
-	ns:On("PLAYER_REGEN_DISABLED", function()
-		if frame:IsShown() then
-			M.reopen = true
-			frame:Hide()
-		end
-	end)
-	ns:On("PLAYER_REGEN_ENABLED", function()
-		if M.reopen then
-			M.reopen = false
-			frame:Show()
-		end
-	end)
+	M:ApplyKeys()
+	ns:On("UPDATE_BINDINGS", function() M:ApplyKeys() end)
+	ns:On("PLAYER_REGEN_ENABLED", function() if M.keysPending then M:ApplyKeys() end end)
 	for _, e in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "UNIT_STATS", "UNIT_AURA",
 		"UNIT_RESISTANCES", "UNIT_MAXHEALTH", "UNIT_MAXPOWER", "PLAYER_LEVEL_UP", "UPDATE_INVENTORY_DURABILITY",
 		"GET_ITEM_INFO_RECEIVED", "COMBAT_RATING_UPDATE", "SPELL_POWER_CHANGED", "PLAYER_REGEN_ENABLED" }) do
-		ns:On(e, function(_, unit)
+		ns:On(e, function(_, unit, ok)
+			if e == "GET_ITEM_INFO_RECEIVED" and PalTip.Failed(ok) then return end -- nothing new to show
 			if e == "PLAYER_EQUIPMENT_CHANGED" and frame then frame.model.dirty = true end
 			if unit and type(unit) == "string" and unit:match("^%a") and unit ~= "player"
 				and e:sub(1, 5) == "UNIT_" then return end
@@ -801,13 +888,13 @@ Shell:AddPage({
 		open:SetPoint("TOPLEFT", 12, y)
 		y = y - 34
 		ui.Check(f, "Open it with C and the character button", 8, y, function() return ns.db.sheet.replace end,
-			function(v) ns.db.sheet.replace = v end,
-			"Instead of the game's Character tab. The game's other tabs (Reputation, Skills...) are tabs at the top of the sheet and still open the game's window. In combat the game's window opens as usual.")
+			function(v) ns.db.sheet.replace = v; M:ApplyKeys() end,
+			"Replaces the game's character window, in combat too. Reputation, Skills and the rest are tabs on the sheet.", true)
 		y = y - 26
 		ui.Check(f, "Show best in slot beside each slot", 8, y, function() return ns.db.sheet.bis end,
 			function(v) ns.db.sheet.bis = v; Refresh() end,
-			"A small icon of the best item for that slot at your level, and how much it beats what you wear. Uses the Best in slot settings (level, PvP, Raid).")
+			"The best item for each slot and how much it beats yours. Uses the Best in slot settings.")
 		y = y - 34
-		ui.Note(f, "Slots work like the game's own: click to pick up or put on an item, use a stone or enchant and then click the slot to apply it, shift-click to link. The sheet closes during combat and comes back after. Drag the window by its top bar, and the model to turn it. Esc closes it.", 8, y, 440)
+		ui.Note(f, "Slots work like the game's own: click to equip, apply stones and enchants, shift-click to link. In combat it still opens with C, but tabs and moving wait until the fight ends.", 8, y, 440)
 	end,
 })

@@ -8,7 +8,9 @@ end
 local function fire(e, ...) T.events[e].scripts.OnEvent(nil, e, ...) end
 local function hover(id)
 	GameTooltip.lines = {}; GameTooltip.cashPalFor = nil
+	PalTip.has[GameTooltip] = nil; PalTip.hinted[GameTooltip] = nil
 	NS.Tooltip.Fill(GameTooltip, id)
+	PalTip.Finish(GameTooltip)
 	return strip(table.concat(GameTooltip.lines, "\n"))
 end
 fire("ADDON_LOADED", "CashPal")
@@ -28,15 +30,17 @@ CashPalApiData = { fetched = T.now, house = 114, t = T.now - 3 * 3600, items = {
 t = hover(1000)
 out(t)
 ok(t:find("Auction house = 50s"), "AH lowest from fetch")
-ok(t:find("3 listed, 3h ago = after cut 47s 50c"), "AH listings, age and after-cut value")
-ok(t:find("Shift: where this price came from"), "hint that Shift shows the source")
+ok(t:find("3 listed, 3h ago"), "AH listings and age")
+ok(not t:find("after"), "after-cut value only with Shift")
+ok(t:find("Hold Shift: price details"), "one Shift line at the bottom")
 ok(not t:find("From ="), "source hidden without Shift")
 IsShiftKeyDown = function() return true end
 t = hover(1000)
 ok(t:find("From = the hourly update"), "Shift: source shown")
-ok(not t:find("Shift: where"), "Shift: hint gone")
+ok(t:find("After the 5%% cut = 47s 50c"), "Shift: after-cut value")
+ok(not t:find("Hold Shift"), "Shift: hint gone")
 IsShiftKeyDown = nil
-ok(t:find("Strange Dust = 20%%  4%-6 x 2s"), "DE material listed with chance, count and price")
+ok(t:find("Strange Dust  20%%  x4%-6 = 2s 0c"), "DE material: chance, (Shift) count, price")
 -- weapon lvl 22: 0.2*5 dust*200 + 0.75*1.5 ess*1000 + 0.05*3000 = 200+1125+150 = 1475
 ok(t:find("Disenchant = ~14s 75c"), "DE value")
 ok(t:find("BEST Auction house = 50s"), "best is AH after 5% cut")
@@ -71,6 +75,29 @@ NS.Tooltip.Fill(GameTooltip, 1000)
 t = strip(table.concat(GameTooltip.lines, "\n"))
 ok(t:find("BEST Disenchant") and t:find("Auction house %(soulbound%)"), "soulbound picks DE")
 GameTooltipTextLeft2 = nil
+
+-- random-suffix gear: each suffix gets its own AH price, never the cheapest other suffix
+T.items[5000] = { "Councillor's Boots", 2, 51, 4, 29500 }
+GetItemInfoInstant = function(id) local i = T.items[id]; if i then return id, "", "", "", 134400, i[4] end end
+local OWL, WRATH, SPIRIT = "item:5000::::::::60::::1:12001", "item:5000::::::::60::::1:12002", "item:5000::::::::60::::1:12003"
+T.rep = { { 5000, 1, 18000 }, { 5000, 1, 252200 }, { 5000, 1, 258399 } }
+local links = { OWL, WRATH, WRATH }
+C_AuctionHouse.GetReplicateItemLink = function(i) return links[i + 1] end
+CashPalDB.realms["Forever-Horde"].lastRequest = 0
+NS.atAH = true; NS.P.Scan()
+fire("REPLICATE_ITEM_LIST_UPDATE"); T.RunTimers(); T.RunTimers()
+local tipLink
+GameTooltip.GetItem = function() return "x", tipLink end
+tipLink = WRATH
+t = hover(5000)
+ok(t:find("Auction house %(this suffix%) = 25g 22s"), "this suffix's own lowest price")
+tipLink = SPIRIT
+t = hover(5000)
+out(t)
+ok(t:find("None with this suffix") and t:find("Cheapest of any suffix = 1g 80s") and not t:find("BEST Auction"), "other suffix's price shown but never best")
+tipLink = OWL
+ok(hover(5000):find("Auction house %(this suffix%) = 1g 80s"), "cheap suffix keeps its own price")
+GameTooltip.GetItem = nil; GetItemInfoInstant = nil; C_AuctionHouse.GetReplicateItemLink = nil
 
 -- menu
 function Row(label) for _, r in ipairs(CashPalMenu.rows) do if r.label.text == label then return r end end error("no row " .. label) end
@@ -148,8 +175,8 @@ local owner = { GetBagID = function() return 0 end, GetID = function() return 7 
 GameTooltip.GetOwner = function() return owner end
 t = hover(2589)
 out(t)
-ok(t:find("CashPal = one  /  stack of 20"), "stack header")
-ok(t:find("Vendor = 13c  /  2s 60c"), "vendor one and stack")
+ok(t:find("CashPal = each   stack of 20"), "stack header")
+ok(t:find("Vendor = 13c   2s 60c"), "vendor each and stack")
 owner = nil
 t = hover(2589)
 ok(t:find("Vendor = 13c") and not t:find("stack"), "single item has no stack column")
@@ -247,6 +274,11 @@ S.OnMessage("CashPal", "H:0", "GUILD", "New3-Forever"); T.RunTimers(); drain()
 ok(#sent == 0, "off: no answers")
 
 for _, l in ipairs(T.printed) do if l:find("error") then ok(false, "printed error: " .. l) end end
+-- while a scan is being read, the tooltip says prices may move
+NS.P.busy, NS.P.progress = true, 0.42
+ok(hover(1000):find("Updating prices from your scan%.%.%. 42%%"), "tooltip shows scan progress")
+NS.P.busy, NS.P.progress = false, nil
+ok(not hover(1000):find("Updating prices"), "no progress line when idle")
 out(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 
 -- Works alone: no other Pal loaded. Every settings row must still read and say what's missing.

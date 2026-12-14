@@ -34,10 +34,10 @@ local ITEMS = {
 		"Reads every auction in one go (allowed once every 15 minutes). Needs the auction house open." },
 	{ "Scan when the AH opens", function() return OnOff(S().autoScan) end,
 		function() S().autoScan = not S().autoScan end,
-		"Start a scan by itself when you open the auction house, if one is allowed. Off by default: the scan makes the auction house sluggish for a few seconds, so it waits until you click Scan." },
+		"Scan as soon as you open the auction house. Off by default because the scan makes the AH sluggish for a few seconds." },
 	{ "Reload to load new prices", nil, function()
 		if C_UI and C_UI.Reload then C_UI.Reload() else ReloadUI() end
-	end, "Reloads the interface (a short loading screen) so prices the updater on your PC saved while you played show up." },
+	end, "A short loading screen that picks up prices your PC saved while you played." },
 	{ header = "Tooltips and bags" },
 	{ "Mark cheapest bag items", function()
 		local n = S().markCount or 0
@@ -48,22 +48,22 @@ local ITEMS = {
 		for i, v in ipairs(c) do if v == n then nxt = c[i % #c + 1] end end
 		S().markCount = nxt
 		ns.Bags.Schedule()
-	end, "Puts a red X and a red edge on the items in your bags worth the least (best of vendor, disenchant and auction house, for the whole stack), so you know what to destroy when your bags are full. Click to change how many: 1, 3, 5, 10 or off. Quest items, the hearthstone, soul shards, reagents, tools and equipment-set gear are never marked." },
+	end, "A red X on your least valuable bag items, so you know what to destroy when bags are full. Click for 1, 3, 5, 10 or off. Quest items, tools, reagents and set gear are never marked." },
 	{ header = "Guild" },
 	{ "Share prices with guild", function() return OnOff(S().shareGuild) end,
 		function()
 			S().shareGuild = not S().shareGuild
 			if S().shareGuild then ns.Share.Hello() end
 		end,
-		"Swap auction house prices with guildies who run CashPal. Each price carries when it was seen and the newest wins, and only prices that moved are sent, so it stays light. Messages wait while you are in combat." },
+		"Swap AH prices with guildies who run CashPal. The newest price wins, only changes are sent, and nothing is sent in combat." },
 	{ column = true },
 	{ header = "Tooltip (this character)" },
 	Tip("tip", "CashPal on tooltips", "Show CashPal's section on item tooltips at all. Off hides every line below."),
 	Tip("vendor", "   Vendor price", "What a vendor pays for the item."),
-	Tip("de", "   Disenchant value", "What disenchanting is worth on average. Turn it off on characters without enchanting: it also stops counting in Best and in the cheapest-bag-item marks.", true),
+	Tip("de", "   Disenchant value", "What disenchanting is worth on average. Turn off on characters without enchanting (it then stops counting toward Best and the bag marks).", true),
 	Tip("mats", "      Disenchant materials", "What the item disenchants into, with each material's price."),
 	Tip("ah", "   Auction house price", "The lowest auction house price last seen."),
-	Tip("ahInfo", "      Listings and age", "How many were listed and how old the price is. Hold Shift on an item to see where it came from (your scan, the hourly update or a guildie by name) and when it last moved."),
+	Tip("ahInfo", "      Listings and age", "How many were listed and how old the price is. Hold Shift to see where the price came from."),
 	Tip("best", "   Best choice", "Shows in green, with a tick, whichever of vendor, disenchant and auction house (after its cut) pays most."),
 	Tip("stack", "   Stack totals", "On a stack in your bags, show each value for one and for the whole stack."),
 	Tip("destroy", "   Safe-to-destroy note", "The red note on the items CashPal marks as cheapest in your bags."),

@@ -1,6 +1,6 @@
 -- Summon dial: one button that opens a ring (or a row) of every summon you
 -- have learned: your demons, Inferno, Ritual of Doom, Ritual of Summoning,
--- Eye of Kilrogg, your mounts, plus Fel Domination. All the buttons are
+-- Eye of Kilrogg, your mounts, plus Fel Domination and Demonic Sacrifice. All the buttons are
 -- secure, so the dial opens and casts in combat too.
 --
 -- Left-click the dial button: open / close the dial (secure snippet, so it
@@ -15,6 +15,8 @@ local PAD = 6
 -- family = what UnitCreatureFamily("pet") says for that demon.
 local SUMMONS = {
 	{ key = "feldom", id = 18708, name = "Fel Domination" },
+	-- talent: sacrifice the demon you have out for a 2-hour buff
+	{ key = "sacrifice", id = 18788, name = "Demonic Sacrifice" },
 	{ key = "imp", id = 688, name = "Summon Imp", family = "Imp", demon = true },
 	{ key = "voidwalker", id = 697, name = "Summon Voidwalker", family = "Voidwalker", demon = true },
 	{ key = "incubus", id = 365349, name = "Summon Incubus", family = "Incubus", demon = true },
@@ -204,13 +206,23 @@ local function Build()
 		ring:WrapScript(main, "OnClick", [[
 			if button == "LeftButton" then
 				if not down then
-					if owner:IsShown() then owner:Hide() else owner:Show() end
+					if owner:IsShown() then owner:Hide() else
+						local other = owner:GetFrameRef("other")
+						if other then other:Hide() end
+						owner:Show()
+					end
 				end
 				return false
 			end
 		]])
 	end
 	M.main, M.ring = main, ring
+	-- the stones popout (Reminders) and this dial close each other
+	local stones = _G.WarlockPalStonesDial
+	if stones and ring.SetFrameRef and stones.SetFrameRef then
+		ring:SetFrameRef("other", stones)
+		stones:SetFrameRef("other", ring)
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -339,7 +351,7 @@ end
 ns.Shell:AddPage({
 	key = "summon", label = "Summon dial", tool = true, order = 65,
 	short = "one button that opens all your summons",
-	desc = "One button that opens a dial of every summon you've learned: demons, Inferno, Ritual of Doom, Ritual of Summoning, Eye of Kilrogg and your mounts. Left-click opens it (works in combat), right-click brings back your last demon.",
+	desc = "One button for every summon you know: demons, rituals, Eye of Kilrogg and mounts. Left-click opens the dial (works in combat), right-click brings back your last demon.",
 	build = function(f, ui)
 		local x, y = 8, -60
 		ui.Check(f, "Show the summon button", x, y, function() return db().show end, function(v) db().show = v; M:Apply() end,
@@ -393,9 +405,7 @@ ns.Shell:AddPage({
 		end
 		y = y - math.ceil(#SUMMONS / 2) * 24 - 10
 
-		ui.Note(f, "Only summons you've learned show up; new ones appear by themselves when you train them. "
-			.. "The button glows the demon you have out. Drag the button (when frames are unlocked) to move it; "
-			.. "the dial moves with it.\n\nKeybinds: Esc > Options > Keybindings > AddOns > WarlockPal "
-			.. "(open the summon dial, summon last demon).", x, y, 440)
+		ui.Note(f, "New summons appear when you train them. Unlock frames to drag the button; the dial follows.\n\n"
+			.. "Keybinds: Esc > Options > Keybindings > AddOns > WarlockPal.", x, y, 440)
 	end,
 })

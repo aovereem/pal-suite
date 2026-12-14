@@ -72,7 +72,7 @@ local function Signal(file)
 	if PlaySoundFile then ok, willPlay = pcall(PlaySoundFile, file, "Master") end
 	if not (ok and willPlay) and not signalWarned then
 		signalWarned = true
-		U.Print("can't play the signal FishPal Ears listens for - WoW hasn't seen FishPal's new sound files yet. Close WoW completely and start it again once.")
+		U.Print("FishPal Ears can't hear it yet: restart WoW once to load FishPal's new sounds.")
 	end
 	return ok and willPlay
 end
@@ -301,6 +301,8 @@ end
 
 -- A fish is on: make it impossible to miss, even alt-tabbed.
 function F:BiteAlert(now)
+	-- Experimental and off by default: both ways of spotting a bite are guesses.
+	if not ns.db.biteAlerts then return end
 	S.biteAt = now
 	self:Debug("bite")
 	ns.B:Box("FISH ON alert")
@@ -352,11 +354,11 @@ function F:Evaluate()
 	if ns.Beam then ns.Beam:Update() end
 end
 
--- Ears mode: effects on while waiting for a bite, off otherwise. They fade in
+-- Fish sounds only (and Ears mode): effects on while waiting for a bite, off otherwise. They fade in
 -- over most of a second, which the helper doesn't mistake for a splash, and
 -- cut out at once. In combat you get your own volume back.
 function F:EarsGate(now)
-	if not (ns.db.ears and S.active) then return end
+	if not ((ns.db.quiet or ns.db.ears) and S.active) then return end
 	local target = 0
 	if InCombatLockdown() then
 		target = tonumber(ns.db.savedCVars.Sound_SFXVolume) or 1
@@ -429,9 +431,14 @@ local function FishingCVars()
 	if ns.db.boostSound then
 		for name, value in pairs(SOUND_CVARS) do list[name] = value end
 	end
-	if ns.db.ears then
+	if ns.db.quiet or ns.db.ears then
 		for name, value in pairs(EARS_CVARS) do list[name] = value end
 		list.Sound_SFXVolume = "0" -- the gate starts shut
+	end
+	-- The Interact key only while fishing: switched on here if it was off, and
+	-- put back off afterwards like everything else in this list.
+	if ns.db.mode ~= "off" and (not U.InteractKeyEnabled() or ns.db.savedCVars.softTargetInteract) then
+		list.softTargetInteract = "3"
 	end
 	if ns.Beam then ns.Beam:CVars(list) end
 	return list
@@ -461,7 +468,7 @@ function F:ApplyCVars()
 			U.SetCVar(name, value)
 		end
 	end
-	if ns.db.ears then S.gain = 0 end
+	if ns.db.quiet or ns.db.ears then S.gain = 0 end
 end
 
 -- Puts the player's settings back, except those in `keep`; volumes fade back
@@ -533,7 +540,7 @@ function F:SetActive(on)
 		if ns.db.mode == "off" then
 			-- keys left alone on purpose
 		elseif #S.keys == 0 then
-			U.Print("no key to fish with: bind Interact With Target (Options > Controls) or FishPal in Key Bindings > AddOns.")
+			U.Print("no key to fish with: bind FishPal in Key Bindings > AddOns (or bind Interact With Target).")
 		elseif not U.InteractKeyEnabled() then
 			U.Print("turn on Enable Interact Key (Options > Controls) so the key can reach the bobber.")
 		end

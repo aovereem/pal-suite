@@ -121,4 +121,100 @@ do
 	ok(type(NS.Loot.Advise("item:103")) == "table", "roll help works without CashPal")
 	out("ok   GroupPal settings work with no other Pal loaded")
 end
+
+-- Automatic notes (the "works alone" block above clicked every setting, so put them back)
+T.timers = {}
+for k, v in pairs({ atVendor = true, onJoin = true, atEntrance = true, bagsAt = 8, repairAt = 50, prepChat = true }) do GroupPalDB.settings[k] = v end
+-- vendor: chest at 30% (set above), 5 bag slots free
+MerchantFrame:Show()
+fire("MERCHANT_SHOW")
+local mn = GroupPalMerchantNote
+ok(mn and mn:IsShown(), "vendor note shows when gear and bags are low")
+local sl = NS.Auto.ShopLines()
+out(strip(sl[1][1])); out(strip(sl[2][1]))
+ok(strip(sl[1][1]):find("Chest at 30%%  repair all: 12345") and sl[1][2] == "Repair", "repair line with cost and button")
+ok(sl[2] == nil or strip(sl[2][1]):find("5 bag slots free"), "bag line")
+ok(strip(sl[2][1]):find("no gray items"), "no grays: no sell button")
+mn.rows[1].button.scripts.OnClick()
+ok(T.repaired, "Repair button repairs")
+T.RunTimers()
+table.insert(T.bag, { 4, 2 })
+sl = NS.Auto.ShopLines()
+ok(#sl == 1 and strip(sl[1][1]):find("1 gray items: 50") and sl[1][2] == "Sell grays", "sell grays offered")
+sl[1][3]()
+ok(T.used == 1, "sell grays sells each gray")
+T.free = 20
+NS.Auto.PaintShop()
+ok(not mn:IsShown(), "vendor note hides once nothing is low")
+T.free = 5
+GroupPalDB.settings.atVendor = false
+NS.Auto.PaintShop()
+ok(not mn:IsShown(), "vendor note can be switched off")
+GroupPalDB.settings.atVendor = true
+fire("MERCHANT_CLOSED")
+
+-- joining a party, out in the Barrens near Crossroads
+T.instance = nil
+T.pos = { 1413, 50, 30 }
+T.grouped = true
+fire("GROUP_ROSTER_UPDATE"); T.RunTimers()
+ok(GroupPalNote and GroupPalNote:IsShown(), "note on joining a party")
+local nt = strip(GroupPalNote.text:GetText())
+out(strip(GroupPalNote.title:GetText())); out(nt)
+ok(nt:find("Only 5 bag slots free") and nt:find("No Healthstone"), "lists what's low")
+ok(not nt:find("Food and drink"), "doesn't list what's fine")
+ok(nt:find("Nearest repair: %S+"), "names a repair vendor")
+GroupPalNote:Hide()
+fire("GROUP_ROSTER_UPDATE"); T.RunTimers()
+ok(not GroupPalNote:IsShown(), "only once per joining")
+
+-- dungeon entrance: Razorfen Kraul at 42.9, 90.2 in the Barrens
+T.pos = { 1413, 42.9, 90.4 }
+ok(NS.Auto.CheckEntrance(), "note at the Razorfen Kraul entrance")
+out(strip(GroupPalNote.title:GetText())); out(strip(GroupPalNote.text:GetText()))
+ok(strip(GroupPalNote.title:GetText()):find("Last chance before Razorfen Kraul"), "names the dungeon")
+ok(not NS.Auto.CheckEntrance(), "not again for 30 minutes")
+T.pos = { 1413, 46.96, 35.70 }
+ok(NS.Auto.CheckEntrance() and strip(GroupPalNote.title:GetText()):find("Wailing Caverns"), "meeting stone names the dungeon nearby")
+T.pos = { 1413, 60, 60 }
+ok(not NS.Auto.CheckEntrance(), "nothing out in the open")
+GroupPalDB.settings.atEntrance = false
+T.pos = { 1413, 49, 93.9 }
+ok(not NS.Auto.CheckEntrance(), "entrance note can be switched off")
+local v = NS.Auto.NearestRepair(1413, 50, 30)
+ok(v and NS.Auto.RepairText(v):find("yd"), "distance in yards: " .. strip(NS.Auto.RepairText(v)))
+
+-- Dungeons tab: alone, then with WarlockPal / QuestPal / NotePal / MapPal
+do
+	local DG = NS.Dungeons
+	local list = DG.Ranked()
+	ok(#list == 0, "alone: no ranking, no errors")
+	local lines, summary = NS.Window.DungeonLines()
+	ok(#lines == 0 and summary:find("Add WarlockPal"), "alone: says what would rank them")
+	WarlockPalAPI = { Places = function() return {
+		{ place = "Stratholme", gain = 30, items = { { name = "Thuzadin Mantle", slot = "Shoulders", rank = 1, pct = 18, source = "Baron Rivendare, Stratholme" } } },
+		{ place = "Scholomance", gain = 50, items = { { name = "Detention Strap", slot = "Waist", rank = 1, pct = 25, source = "Ras Frostwhisper, Scholomance" }, { name = "X", slot = "Head", rank = 2, pct = 5, source = "Y, Scholomance" } } },
+		{ place = "Arathi Highlands", gain = 99, items = { { name = "Z", slot = "Feet", rank = 1, pct = 9, source = "Boss, Arathi Highlands" } } },
+	} end }
+	QuestPalAPI = { DungeonQuests = function(n) if n == "Stratholme" then return { inLog = { { id = 1, name = "The Archivist" } }, ready = { { id = 2, name = "Dead Man's Plea", giver = "Anthion" } }, locked = 0, later = 0 } end end }
+	list = DG.Ranked()
+	ok(list[1].name == "Scholomance" and list[2].name == "Stratholme", "most to gain first, dungeons only: " .. tostring(list[1] and list[1].name))
+	ok(list[2].quests and #list[2].quests.ready == 1, "quests left for it")
+	lines, summary = NS.Window.DungeonLines()
+	ok(strip(lines[1][1]):find("Scholomance  2 upgrades") and summary:find("upgrades"), "row says how many upgrades")
+	ok(lines[2][4]:find("Thuzadin Mantle") and lines[2][4]:find("Dead Man's Plea"), "tooltip lists items and quests")
+	local got
+	NotePalAPI = { Set = function(src, key, f) got = { src, key, f } end }
+	IsAltKeyDown = function() return T.alt end
+	T.alt = true
+	lines[2][3]()
+	T.alt = false
+	ok(got and got[2] == "dungeon:Stratholme" and got[3].text:find("Run Stratholme: Thuzadin Mantle %(Baron Rivendare%); 1 quest") and got[3].map and got[3].map.mapID, "Alt+click: NotePal task with the entrance spot: " .. tostring(got and got[3].text))
+	local routed
+	MapPalAPI = { RouteTo = function(m, x, y, n) routed = n; return true end }
+	lines[2][3]()
+	ok(routed == "Stratholme entrance", "click: route to the entrance")
+	WarlockPalAPI, QuestPalAPI, NotePalAPI, MapPalAPI = nil, nil, nil, nil
+end
+
 out(fails == 0 and "ALL PASS" or (fails .. " FAILED"))

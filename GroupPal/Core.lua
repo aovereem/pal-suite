@@ -2,7 +2,8 @@
 local ADDON, ns = ...
 local U = ns.U
 
-local DEFAULTS = { rollHelp = true, minQuality = 2, prepChat = true, repairAt = 50, bagsAt = 8, minimapHide = false }
+local DEFAULTS = { rollHelp = true, minQuality = 2, prepChat = true, repairAt = 50, bagsAt = 8, minimapHide = false,
+	atVendor = true, onJoin = true, atEntrance = true }
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
@@ -20,6 +21,7 @@ frame:SetScript("OnEvent", function(_, event, name)
 	U.Guard("adding the minimap button", ns.Minimap.Init)
 	U.Guard("setting up roll help", ns.Loot.Init)
 	U.Guard("setting up the window", ns.Window.Init)
+	U.Guard("setting up the prep notes", ns.Auto.Init)
 	U.Guard("adding the options page", ns.Minimap.OptionsPage)
 end)
 

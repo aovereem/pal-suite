@@ -23,6 +23,9 @@ M.ITEMS = {
 	{ key = "lifetap", label = "Life Tap button", row = 1 },
 	{ key = "panic", label = "Sacrifice button", row = 1 },
 	{ key = "summon", label = "Summon dial", row = 1 },
+	{ key = "banish", label = "Banish (on demons, elementals)", row = 1 },
+	{ key = "enslave", label = "Subjugate Demon (on demons)", row = 1 },
+	{ key = "stones", label = "Stones popout", row = 1 },
 	{ key = "cooldowns", label = "Cooldown bar", row = 2 },
 	{ key = "reminders", label = "Reminders", row = 3 },
 	{ key = "trance", label = "Shadow Trance icon (above)", row = 0 },
@@ -58,11 +61,10 @@ local function Build()
 	head:EnableMouse(true)
 	head:RegisterForDrag("LeftButton")
 	head:SetScript("OnDragStart", function()
-		if not ns.db.locked and not InCombatLockdown() then f:StartMoving() end
+		if not ns.db.locked and not InCombatLockdown() then ns.Kit.BeginMove(f) end
 	end)
 	head:SetScript("OnDragStop", function()
-		f:StopMovingOrSizing()
-		ns:SavePosition(f, "dock")
+		ns.Kit.EndMove(f, function() ns:SavePosition(f, "dock") end)
 	end)
 	head.text = head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	head.text:SetPoint("TOPLEFT", PAD, -2)
@@ -110,11 +112,10 @@ local function Build()
 	-- the orb itself drags the dock (ring look)
 	f:RegisterForDrag("LeftButton")
 	f:SetScript("OnDragStart", function()
-		if not ns.db.locked and not InCombatLockdown() then f:StartMoving() end
+		if not ns.db.locked and not InCombatLockdown() then ns.Kit.BeginMove(f) end
 	end)
 	f:SetScript("OnDragStop", function()
-		f:StopMovingOrSizing()
-		ns:SavePosition(f, "dock")
+		ns.Kit.EndMove(f, function() ns:SavePosition(f, "dock") end)
 	end)
 	ns:RestorePosition(f, "dock", { "CENTER", "CENTER", -260, -140 }, true)
 	M.frame = f
@@ -148,7 +149,7 @@ end
 
 local ORB = 60          -- orb size
 local CENTER = 40       -- the shard icon in the middle
-local RING = { lifetap = 135, summon = 45, panic = 225 } -- where each button floats
+local RING = { lifetap = 135, summon = 45, panic = 225, banish = 0, enslave = 315, stones = 90 } -- where each button floats
 
 local function Style() return db().style or "ring" end
 
@@ -164,6 +165,9 @@ local OWN = {
 	shards = function() return 34 end,
 	lifetap = function() return 36 end,
 	panic = function() return ns.db.panic.size or 44 end,
+	banish = function() return 30 end,
+	enslave = function() return 30 end,
+	stones = function() return 30 end,
 }
 
 -- The ring is a shard gauge: one pip per shard you keep (up to "Keep at
@@ -373,19 +377,26 @@ end
 -- Fades everything in the dock except the summon dial (while it's open),
 -- or brings it back. Alpha only, so it works in combat.
 local FADE = 0.2
-function M:Dim(on)
-	if on == self.dimmed then return end
-	self.dimmed = on
-	local list = { self.frame, ns.alertFrame }
-	for key, fr in pairs(self.members) do
-		if key ~= "summon" then list[#list + 1] = fr end
-	end
-	for _, fr in ipairs(list) do
+-- keep: the member whose dial is open stays bright (default the summon dial)
+-- Tracks every open dial, so two dials opening and closing in any order
+-- never leave a button faded: a frame is faded only while some dial is open
+-- and it isn't that dial's own button.
+M.open = {}
+function M:Dim(on, keep)
+	keep = keep or "summon"
+	self.open[keep] = on and true or nil
+	local any = next(self.open) ~= nil
+	self.dimmed = any
+	local list = { { false, self.frame }, { false, ns.alertFrame } }
+	for key, fr in pairs(self.members) do list[#list + 1] = { key, fr } end
+	for _, e in ipairs(list) do
+		local key, fr = e[1], e[2]
 		if fr and fr.SetAlpha then
-			if on then
+			local fade = any and not (key and self.open[key])
+			if fade and not fr._undim then
 				fr._undim = fr:GetAlpha() or 1
-				fr:SetAlpha((fr._undim or 1) * FADE)
-			elseif fr._undim then
+				fr:SetAlpha(fr._undim * FADE)
+			elseif not fade and fr._undim then
 				fr:SetAlpha(fr._undim)
 				fr._undim = nil
 			end
@@ -416,6 +427,9 @@ function M:Apply()
 		ns.alertFrame:SetPoint("TOP", UIParent, "TOP", 0, -150)
 	end
 	self:Layout()
+	-- Banish / Subjugate only show while docked
+	if ns.CCT and ns.CCT.UpdateRing then ns.CCT:UpdateRing() end
+	if ns.Reminders and ns.Reminders.UpdateStones then ns.Reminders:UpdateStones() end
 end
 
 ns:On("PLAYER_REGEN_ENABLED", function() if M.pending then M:Apply() end end)
@@ -425,9 +439,7 @@ ns:On("PLAYER_ENTERING_WORLD", function() if ns.db then M:Apply() end end)
 ns.Shell:AddPage({
 	key = "dock", label = "Dock", order = 5,
 	short = "all the buttons round one movable orb",
-	desc = "Gathers WarlockPal's buttons in one place: a round orb with your Soul Shard count, the buttons floating round it "
-		.. "(or rows in a box). Drag the orb or anything in the dock (when frames are unlocked) to move it all. "
-		.. "Shadow Trance and the big text alerts show just above it.",
+	desc = "WarlockPal's buttons around one orb with your Soul Shard count (or in rows). Unlock frames to drag it all. Alerts show just above it.",
 	build = function(f, ui)
 		local x, y = 8, -60
 		ui.Check(f, "Gather buttons into the dock", x, y, function() return db().on end,
@@ -458,12 +470,17 @@ ns.Shell:AddPage({
 		y = y - 34
 		ui.Label(f, "In the dock", "GameFontNormal"):SetPoint("TOPLEFT", x + 4, y)
 		y = y - 20
-		for _, it in ipairs(M.ITEMS) do
-			ui.Check(f, it.label, x + 8, y, function() return M:Holds(it.key) or (not db().on and (db().items[it.key] ~= false) and not it.off) end,
+		-- two columns, so the list fits the window
+		local half = math.ceil(#M.ITEMS / 2)
+		local top = y
+		for i, it in ipairs(M.ITEMS) do
+			if i == half + 1 then y = top end
+			local cx = (i > half) and (x + 230) or (x + 8)
+			ui.Check(f, it.label, cx, y, function() return M:Holds(it.key) or (not db().on and (db().items[it.key] ~= false) and not it.off) end,
 				function(v) db().items[it.key] = v; M:Apply() end, nil, true)
 			y = y - 26
 		end
-		y = y - 6
-		ui.Note(f, "Things left out of the dock go back to their own spots. A tool that's switched off leaves its cell empty until you reload.", x, y, 440)
+		y = top - half * 26 - 6
+		ui.Note(f, "Anything left out goes back to its own spot. A tool you switch off leaves a gap until you reload.", x, y, 440)
 	end,
 })

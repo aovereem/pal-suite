@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 local U = ns.U
 
-local DEFAULTS = { questMarks = true, orphanMark = true, freeCount = true, lockButton = true, minimapHide = false }
+local DEFAULTS = { questMarks = true, orphanMark = true, freeCount = true, lockButton = true, wholeBank = true, minimapHide = false }
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
@@ -18,6 +18,7 @@ frame:SetScript("OnEvent", function(_, _, name)
 	ns.db = db
 	U.Guard("reading the quest log", ns.Quests.Init)
 	U.Guard("drawing on the bags", ns.Decor.Init)
+	U.Guard("setting up the whole bank view", ns.Bank.Init)
 	U.Guard("adding the minimap button", ns.Minimap.Init)
 	U.Guard("adding the options page", ns.Minimap.OptionsPage)
 end)

@@ -1,4 +1,5 @@
--- DropPal enemy window contents: with a creature targeted, what it casts, what it's immune to and what it drops.
+-- DropPal creature data: what a creature casts, what it's immune to, what it drops, its journal facts, and what
+-- you've looted from it. The journal window (Journal.lua) shows it.
 -- Data: Enemies.lua (built by tools/build_enemies.py), plus spells you've
 -- seen it cast yourself (learned live from UNIT_SPELLCAST_* on your target and nameplates, saved per creature in DropPalDB.seen).
 -- The game gives addons no spell list or loot table for a creature, so everything here comes from that data.
@@ -40,6 +41,7 @@ local function IdFromName(name)
 	return byName[name]
 end
 
+function E.IdByName(name) return IdFromName(name) end
 -- id, how it was found ("guid" / "name"), or nil + reason
 function E.Identify(unit)
 	local id = E.NpcId(unit)
@@ -67,8 +69,12 @@ function E.Get(id)
 	if cache[id] ~= nil then return cache[id] or nil end
 	local raw = ns.enemies and ns.enemies[id]
 	if not raw then cache[id] = false; return nil end
-	local name, sp, dr, w, school, mech, res, coin = raw:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|?([^|]*)$")
-	local d = { id = id, name = name, spells = {}, drops = {}, world = w == "w", coin = tonumber(coin) or 0 }
+	local f = {}
+	for part in (raw .. "|"):gmatch("([^|]*)|") do f[#f + 1] = part end
+	local name, sp, dr, w, school, mech, res, coin = f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8]
+	local d = { id = id, name = name, spells = {}, drops = {}, world = w == "w", coin = tonumber(coin) or 0,
+		level = f[9] ~= "" and f[9] or nil, rank = tonumber(f[10]), ctype = tonumber(f[11]), zone = f[12] ~= "" and f[12] or nil,
+		health = f[13] ~= "" and f[13] or nil, armor = tonumber(f[14]), hit = f[15] ~= "" and f[15] or nil, speed = tonumber(f[16]) }
 	for s in (sp or ""):gmatch("[^,]+") do
 		local sid, f = s:match("^(%d+)(f?)$")
 		if sid then d.spells[#d.spells + 1] = { id = tonumber(sid), forever = f == "f" } end
@@ -168,7 +174,7 @@ local function ItemInfo(id)
 	local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 	local ok, name, link, quality, _, _, _, _, _, _, icon = Call(fn, id)
 	if not ok or not name then
-		if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+		PalTip.Ask(id)
 		local okI, ic = Call((C_Item and C_Item.GetItemIconByID) or GetItemIcon, id)
 		return nil, nil, nil, okI and ic or 134400
 	end
@@ -239,12 +245,29 @@ local function Looted()
 	local now = GetTime()
 	local n, guids = 0, {}
 	local slots = (GetNumLootItems and GetNumLootItems()) or 0
+	local store = ns.db and ns.db
+	if store then store.looted = store.looted or {} end
+	local function Npc(g) local kind, _, _, _, _, nid = strsplit("-", g); return (kind == "Creature" or kind == "Vehicle") and tonumber(nid) or nil end
 	for slot = 1, slots do
 		local info = { pcall(GetLootSourceInfo, slot) }
+		local okL, link = pcall(GetLootSlotLink, slot)
+		local item = okL and type(link) == "string" and not Secret(link) and tonumber(link:match("item:(%d+)"))
 		for i = 2, #info, 2 do
 			local g = info[i]
-			if type(g) == "string" and not Secret(g) and (g:find("^Creature") or g:find("^Vehicle")) and not counted[g] then
-				counted[g] = true; guids[#guids + 1] = g
+			if type(g) == "string" and not Secret(g) and (g:find("^Creature") or g:find("^Vehicle")) then
+				local nid = Npc(g)
+				local rec = store and nid and store.looted[nid]
+				if store and nid and not rec then rec = { k = 0, i = {} }; store.looted[nid] = rec end
+				if not counted[g] then
+					counted[g] = true; guids[#guids + 1] = g
+					if rec then rec.k = rec.k + 1 end
+				end
+				if rec and item and not counted[g .. "/" .. item] then
+					counted[g .. "/" .. item] = true
+					local q = tonumber(info[i + 1]) or 1
+					if Secret(info[i + 1]) then q = 1 end
+					rec.i[item] = (rec.i[item] or 0) + q
+				end
 			end
 		end
 	end
@@ -288,246 +311,49 @@ end
 E.Money = Money
 
 ---------------------------------------------------------------------------
--- The view (lives inside DropPal's enemy window, Window.lua)
+-- Journal facts in words
 ---------------------------------------------------------------------------
 
-local ROW = 18
-local SPELL_ROWS, DROP_ROWS = 12, 16
+E.TYPES = { "Beast", "Dragonkin", "Demon", "Elemental", "Giant", "Undead", "Humanoid", "Critter", "Mechanical", nil, "Totem" }
+E.RANKS = { [0] = nil, "Elite", "Rare Elite", "Boss", "Rare" }
 
-local function Section(parent, x, y, w, icon, title)
-	local ic = parent:CreateTexture(nil, "ARTWORK")
-	ic:SetSize(18, 18)
-	ic:SetPoint("TOPLEFT", x, y)
-	ic:SetTexture("Interface\\Icons\\" .. icon)
-	ic:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	local t = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	t:SetPoint("LEFT", ic, "RIGHT", 6, 0)
-	t:SetText(title)
-	local line = parent:CreateTexture(nil, "ARTWORK")
-	line:SetColorTexture(1, 0.82, 0, 0.35)
-	line:SetPoint("TOPLEFT", x, y - 21)
-	line:SetSize(w, 1)
-	return t
+-- zone text: an index into ns.enemyZones, or "m<uiMap>" for a Forever-only place the game can name
+function E.ZoneName(z)
+	if not z then return nil end
+	local map = z:match("^m(%d+)$")
+	if map then
+		local ok, info = Call(C_Map and C_Map.GetMapInfo, tonumber(map))
+		return ok and type(info) == "table" and info.name or nil
+	end
+	return ns.enemyZones and ns.enemyZones[tonumber(z)]
 end
 
-local function Rows(parent, x, y, w, n, kind)
-	local rows = {}
-	for r = 1, n do
-		local row = CreateFrame("Button", nil, parent)
-		row:SetSize(w, ROW)
-		row:SetPoint("TOPLEFT", x, y - (r - 1) * ROW)
-		local bg = row:CreateTexture(nil, "BACKGROUND")
-		bg:SetAllPoints()
-		bg:SetColorTexture(1, 1, 1, (r % 2 == 0) and 0.03 or 0)
-		row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-		row.icon = row:CreateTexture(nil, "ARTWORK")
-		row.icon:SetSize(16, 16)
-		row.icon:SetPoint("LEFT", 2, 0)
-		row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-		row.name:SetJustifyH("LEFT")
-		row.name:SetWordWrap(false)
-		row.name:SetWidth(w - 110)
-		row.right = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		row.right:SetPoint("RIGHT", -4, 0)
-		row.right:SetJustifyH("RIGHT")
-		row:SetScript("OnEnter", function(self)
-			if not self.id then return end
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			if kind == "spell" then
-				if not pcall(GameTooltip.SetSpellByID, GameTooltip, self.id) then GameTooltip:SetText("Spell " .. self.id) end
-				if self.note then GameTooltip:AddLine(self.note, 0.6, 0.6, 0.6, true) end
-			else
-				if not pcall(GameTooltip.SetItemByID, GameTooltip, self.id) then GameTooltip:SetText("Item " .. self.id) end
-				if self.note then GameTooltip:AddLine(self.note, 0.6, 0.6, 0.6, true) end
-				GameTooltip:AddLine("Shift-click to link it in chat.", 0.5, 0.5, 0.5)
+E.SpellInfo = SpellInfo
+E.ItemInfo = ItemInfo
+E.QualityHex = QualityHex
+
+-- every creature that drops an item, best chance first: { { id, pct, quest, kills }, ... } (built once, on first use)
+local dropIndex
+function E.DroppedBy(item)
+	if not dropIndex then
+		dropIndex = {}
+		for id, raw in pairs(ns.enemies or {}) do
+			local dr = raw:match("^[^|]*|[^|]*|([^|]*)")
+			for it, pct, rest in (dr or ""):gmatch("(%d+):([%d%.e%-]+)([^,]*)") do
+				it = tonumber(it)
+				local t = dropIndex[it] or {}
+				dropIndex[it] = t
+				t[#t + 1] = { id = id, pct = tonumber(pct), quest = rest:find(":q", 1, true) ~= nil, kills = tonumber(rest:match(":n(%d+)")) }
 			end
-			GameTooltip:Show()
-		end)
-		row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-		row:SetScript("OnClick", function(self)
-			if not (self.link and IsModifiedClick and IsModifiedClick("CHATLINK")) then return end
-			if ChatEdit_InsertLink then ChatEdit_InsertLink(self.link) end
-		end)
-		rows[r] = row
+		end
+		for _, t in pairs(dropIndex) do table.sort(t, function(a, b) return a.pct > b.pct end) end
 	end
-	return rows
+	return dropIndex[item] or {}
 end
 
-function E.Build(p, top)
-	local f = CreateFrame("Frame", nil, p)
-	f:SetPoint("TOPLEFT", 20, top or -94)
-	f:SetPoint("BOTTOMRIGHT", -20, 16)
-	local lw, rw, gap = 300, 340, 20
-	Section(f, 0, 0, lw, "Spell_Shadow_ShadowBolt", "Abilities")
-	f.spells = Rows(f, 0, -26, lw, SPELL_ROWS, "spell")
-	f.spellMore = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	f.spellMore:SetPoint("TOPLEFT", 4, -30 - SPELL_ROWS * ROW)
-	f.spellMore:SetWidth(lw - 8)
-	f.spellMore:SetJustifyH("LEFT")
-
-	local iy = -48 - SPELL_ROWS * ROW
-	Section(f, 0, iy, lw, "Spell_Holy_SealOfProtection", "Immune & resists")
-	f.immune = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	f.immune:SetPoint("TOPLEFT", 4, iy - 28)
-	f.immune:SetWidth(lw - 8)
-	f.immune:SetJustifyH("LEFT")
-	f.immune:SetSpacing(3)
-
-	Section(f, lw + gap, 0, rw, "INV_Misc_Bag_10", "Drops")
-	f.drops = Rows(f, lw + gap, -26, rw, DROP_ROWS, "item")
-	f.dropMore = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	f.dropMore:SetPoint("TOPLEFT", lw + gap + 4, -30 - DROP_ROWS * ROW)
-	f.dropMore:SetWidth(rw - 8)
-	f.dropMore:SetJustifyH("LEFT")
-	f.dropMore:SetSpacing(3)
-
-	-- gold per kill, right of the Drops title; hover for the breakdown
-	f.valueBtn = CreateFrame("Button", nil, f)
-	f.valueBtn:SetSize(220, 20)
-	f.valueBtn:SetPoint("TOPRIGHT", 0, 0)
-	f.value = f.valueBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.value:SetPoint("RIGHT", -2, 0)
-	f.value:SetJustifyH("RIGHT")
-	f.valueBtn:SetScript("OnEnter", function(self) if E.ValueTip then E.ValueTip(self) end end)
-	f.valueBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	f.gph = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	f.gph:SetPoint("TOPLEFT", f.dropMore, "BOTTOMLEFT", 0, -8)
-	f.gph:SetWidth(rw - 8)
-	f.gph:SetJustifyH("LEFT")
-
-	f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.empty:SetPoint("CENTER", 0, 20)
-	f.empty:SetWidth(520)
-	f.empty:SetTextColor(0.8, 0.8, 0.8)
-
-	f.source = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	f.source:SetPoint("BOTTOMLEFT", 0, 0)
-	f.source:SetWidth(660)
-	f.source:SetJustifyH("LEFT")
-	f:Hide()
-	p.enemy = f
-	return f
-end
-
-local GREY = "|cff8c8c8c"
-local GREEN = "|cff66dd66"
-
--- target = { id = npcId or nil, why = "hidden"/"unknown" }
-function E.ValueTip(owner)
-	local t = E.tipData
-	if not t then return end
-	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOMRIGHT")
-	GameTooltip:SetText("Gold per kill (estimate)", 1, 1, 1)
-	GameTooltip:AddDoubleLine("Coin", Money(t.coin), 0.8, 0.8, 0.8, 1, 1, 1)
-	for i, part in ipairs(t.parts) do
-		if i > 6 then break end
-		local name = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(part.id) or ("item " .. part.id)
-		GameTooltip:AddDoubleLine(name, Money(part.value), 0.8, 0.8, 0.8, 1, 1, 1)
-	end
-	if #t.parts > 6 then GameTooltip:AddLine(("+ %d smaller drops"):format(#t.parts - 6), 0.6, 0.6, 0.6) end
-	GameTooltip:AddLine(" ")
-	GameTooltip:AddLine("Each drop's chance x how many drop x its price: the auction price CashPal last saw (less the 5% cut) or the vendor price, whichever is higher. Soulbound items count at vendor price.", 0.6, 0.6, 0.6, true)
-	if not (CashPalAPI and CashPalAPI.AuctionPrice) then GameTooltip:AddLine("CashPal isn't loaded, so only vendor prices count.", 1, 0.5, 0.3, true) end
-	GameTooltip:AddLine("Not counted: quest items" .. (t.world and ", random world drops" or "") .. ", skinning.", 0.6, 0.6, 0.6, true)
-	if t.loading > 0 then GameTooltip:AddLine(t.loading .. " items still loading.", 1, 0.5, 0.3) end
-	GameTooltip:Show()
-end
-
-function E.Paint(p, target)
-	local f = p.enemy
-	local d = target.id and E.Get(target.id)
-	local spells = target.id and E.Spells(d, target.id) or {}
-	local hasAny = d or #spells > 0
-	for _, r in ipairs(f.spells) do r:Hide() end
-	for _, r in ipairs(f.drops) do r:Hide() end
-	f.spellMore:SetText(""); f.dropMore:SetText(""); f.immune:SetText(""); f.empty:SetText(""); f.source:SetText("")
-	f.value:SetText(""); f.gph:SetText(""); E.tipData = nil
-	if not hasAny then
-		if target.why == "hidden" then
-			f.empty:SetText("The game hides this creature's name and ID here (dungeons and raids), so DropPal can't look it up. Target it outside, or before the pull.")
-		else
-			f.empty:SetText("DropPal has no abilities or drops for this creature yet. Abilities it casts while you fight it are learned and show here next time.")
-		end
-		return
-	end
-
-	-- abilities
-	local shown, names, extra = 0, {}, 0
-	for _, s in ipairs(spells) do
-		local name, icon = SpellInfo(s.id)
-		if name and not Secret(name) and names[name] then
-			-- another rank of one already listed (two Fireballs): show it once
-		elseif name and not Secret(name) and shown >= SPELL_ROWS then
-			names[name] = true; extra = extra + 1
-		elseif name and not Secret(name) then
-			names[name] = true
-			shown = shown + 1
-			local row = f.spells[shown]
-			row.id, row.link = s.id, nil
-			row.icon:SetTexture(icon or 134400)
-			row.name:SetText(name)
-			if s.you then
-				row.right:SetText(GREEN .. "you saw it|r"); row.note = "You saw this creature cast it."
-			elseif s.forever then
-				row.right:SetText(GREEN .. "seen on Forever|r"); row.note = "Players saw this creature cast it on Forever."
-			else
-				row.right:SetText(""); row.note = "From the classic creature database; Forever may differ."
-			end
-			row:Show()
-		end
-	end
-	if shown == 0 then
-		f.spellMore:SetText("No known abilities: it just hits you.")
-	elseif extra > 0 then
-		f.spellMore:SetText(("+%d more"):format(extra))
-	end
-
-	-- immunities
-	local lines = {}
-	if d and #d.immune > 0 then lines[#lines + 1] = "|cffff7373Immune:|r " .. table.concat(d.immune, ", ") end
-	if d and #d.resists > 0 then lines[#lines + 1] = "|cffffd100Resists:|r " .. table.concat(d.resists, ", ") end
-	f.immune:SetText(#lines > 0 and table.concat(lines, "\n") or (GREY .. "No immunities or resistances on record.|r"))
-
-	-- drops
-	local drops = d and d.drops or {}
-	local forever = 0
-	for i, it in ipairs(drops) do
-		local row = f.drops[i]
-		if not row then break end
-		local name, link, quality, icon = ItemInfo(it.id)
-		row.id, row.link = it.id, link
-		row.icon:SetTexture(icon or 134400)
-		row.name:SetText(name and (QualityHex(quality) .. name .. "|r") or (GREY .. "Item " .. it.id .. " (loading)|r"))
-		row.right:SetText((it.quest and (GREY .. "quest  |r") or "") .. E.Pct(it.pct))
-		if it.kills then
-			forever = forever + 1
-			row.note = ("Chance from %d kills on Forever."):format(it.kills)
-		else
-			row.note = it.quest and "Only drops while you're on the quest that needs it." or "Chance from the classic loot tables."
-		end
-		row:Show()
-	end
-	local more = {}
-	if #drops == 0 then more[#more + 1] = "No drops on record." end
-	if d and d.world then more[#more + 1] = "Plus random world drops (greens, blues, recipes) for its level." end
-	f.dropMore:SetText(table.concat(more, "\n"))
-
-	-- gold per kill and per hour
-	local total, coin, parts, loading = E.Value(d)
-	if total > 0 then
-		f.value:SetText("~" .. Money(total) .. " per kill")
-		local pace, n = E.Pace()
-		if pace then
-			f.gph:SetText(("~%s per hour at your pace|n%s(%d kills looted in the last %d min)|r"):format(Money(total * pace), GREY, n,
-				math.floor((select(3, E.Pace()) or 60) / 60 + 0.5)))
-		else
-			f.gph:SetText(("~%s per hour at a kill a minute|n%s(loot 3 kills and it uses your own pace)|r"):format(Money(total * 60), GREY))
-		end
-	end
-	E.tipData = { total = total, coin = coin, parts = parts, loading = loading, world = d and d.world }
-
-	f.source:SetText(("Chances are per kill. Sources: classic creature database%s; Efficient Games (efficient.games), CC BY 4.0. Built %s.")
-		:format(forever > 0 and ", Forever kills where marked" or "", ns.ENEMIES_BUILT or "?"))
+-- what you've looted from this kind of creature: kills, { [itemID] = count }
+function E.Looted(id)
+	local l = ns.db and ns.db.looted and ns.db.looted[id]
+	if not l then return 0, {} end
+	return l.k or 0, l.i or {}
 end

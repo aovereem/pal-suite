@@ -16,12 +16,20 @@ function R.Toggle(item)
 end
 
 local GetInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+-- ask for an item once a minute at most (the window redraws when items load)
+local asked = {}
+local function Ask(item)
+	local now = GetTime and GetTime() or 0
+	if asked[item] and now - asked[item] < 60 then return end
+	asked[item] = now
+	if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, item) end
+end
 -- name, link, quality, classID, subclassID (nil while the client is still loading it)
 function R.Info(item)
 	if not GetInfo then return nil end
 	local ok, name, link, quality, _, _, _, _, _, _, _, _, classID, subclassID = pcall(GetInfo, item)
 	if not ok or not name then
-		if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, item) end
+		Ask(item)
 		return nil
 	end
 	return name, link, quality, classID, subclassID
@@ -107,9 +115,9 @@ function R.PickLine(id)
 	local p = R.LeadsToPick(id)
 	if not p then return nil end
 	if p.steps == 0 then
-		return ("|cffffd200This quest rewards %s, one of your picks.|r"):format(R.ItemText(p.item))
+		return ("|cffffd200This quest rewards %s (starred).|r"):format(R.ItemText(p.item))
 	end
-	return ("|cffffd200This leads to %s, one of your picks: %d quest%s later, from %s.|r"):format(
+	return ("|cffffd200This chain leads to %s (starred): %d quest%s later, from %s.|r"):format(
 		R.ItemText(p.item), p.steps, p.steps == 1 and "" or "s", C.Get(p.quest).name)
 end
 
@@ -119,11 +127,14 @@ function R.OnOffer(id)
 	local p = R.LeadsToPick(id)
 	if not p then return end
 	local name = R.Info(p.item) or ("item " .. p.item)
-	UIErrorsFrame:AddMessage(("QuestPal: this quest leads to %s, one of your picks."):format(name), 1, 0.82, 0)
+	UIErrorsFrame:AddMessage(("QuestPal: this quest leads to %s (starred)."):format(name), 1, 0.82, 0)
 	U.Print(R.PickLine(id))
 end
 
 -- Redraw when item names arrive from the server.
 local ev = CreateFrame("Frame")
 pcall(ev.RegisterEvent, ev, "GET_ITEM_INFO_RECEIVED")
-ev:SetScript("OnEvent", function() if ns.Window and ns.db then ns.Window.RefreshIfShown() end end)
+ev:SetScript("OnEvent", function(_, _, _, ok)
+	if ok == false then return end -- an item that didn't load: nothing new
+	if ns.Window and ns.db then ns.Window.RefreshIfShown() end
+end)

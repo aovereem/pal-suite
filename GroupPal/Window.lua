@@ -1,4 +1,4 @@
--- The GroupPal window: Party, Prep and Loot tabs along the bottom.
+-- The GroupPal window: Party, Prep, Dungeons and Loot tabs along the bottom.
 local _, ns = ...
 local W = {}
 ns.Window = W
@@ -129,7 +129,44 @@ function W.LootLines()
 	return lines, summary
 end
 
-local PAINT = { party = W.PartyLines, prep = W.PrepLines, loot = W.LootLines }
+function W.DungeonLines()
+	local list, hasBis, hasQuests = ns.Dungeons.Ranked()
+	local lines = {}
+	for _, d in ipairs(list) do
+		if #lines >= ROWS - 1 then break end
+		local left = d.name
+		if #d.items > 0 then left = left .. ("  |cffffd100%d upgrade%s|r"):format(#d.items, #d.items == 1 and "" or "s") end
+		local q = d.quests
+		local right = q and (GREY .. ("%d in log, %d to pick up"):format(#q.inLog, #q.ready) .. "|r") or ""
+		local tip = {}
+		for _, it in ipairs(d.items) do
+			tip[#tip + 1] = ("%s (%s, BiS #%d): +%d%% over yours, %s"):format(it.name, it.slot, it.rank, math.floor((it.pct or 0) + 0.5), it.source or "")
+		end
+		for _, x in ipairs(q and q.ready or {}) do tip[#tip + 1] = "Pick up: " .. x.name .. (x.giver and (" from " .. x.giver) or "") end
+		for _, x in ipairs(q and q.inLog or {}) do tip[#tip + 1] = "In your log: " .. x.name end
+		tip[#tip + 1] = "|cff80ccffClick: route to the entrance. Alt+click: add it to NotePal.|r"
+		local dd = d
+		lines[#lines + 1] = { left, right, function()
+			if IsAltKeyDown and IsAltKeyDown() then
+				if ns.Dungeons.ToNotePal(dd) then ns.U.Print(dd.name .. " added to NotePal.") else ns.U.Print("NotePal isn't loaded.") end
+			else
+				ns.Dungeons.RouteTo(dd)
+			end
+		end, table.concat(tip, "\n"), d.name }
+	end
+	local warns = #ns.Auto.Warnings()
+	local ready = warns == 0 and "|cff55ff55You're ready.|r" or ("|cffffd100%d thing%s to sort first (Prep tab).|r"):format(warns, warns == 1 and "" or "s")
+	local summary
+	if #lines == 0 then
+		summary = (hasBis or hasQuests) and "No dungeon has an upgrade or a quest for you right now. " .. ready
+			or "Add WarlockPal (best-in-slot list) or QuestPal (dungeon quests) to rank dungeons for you. " .. ready
+	else
+		summary = (hasBis and "Best first, by upgrades for you. " or "By quests (add WarlockPal to count upgrades). ") .. ready
+	end
+	return lines, summary
+end
+
+local PAINT = { party = W.PartyLines, prep = W.PrepLines, dungeons = W.DungeonLines, loot = W.LootLines }
 
 function W.Refresh()
 	if not (win and win:IsShown()) then return end
@@ -141,7 +178,7 @@ end
 local function Build()
 	win = ns.Kit.Window({ name = "GroupPalFrame", title = "GroupPal", width = 420, height = 470,
 		pos = function() return ns.db end,
-		tabs = { { "party", "Party" }, { "prep", "Prep" }, { "loot", "Loot" } },
+		tabs = { { "party", "Party" }, { "prep", "Prep" }, { "dungeons", "Dungeons" }, { "loot", "Loot" } },
 		onTab = function(k) tab = k; ns.db.tab = k; W.Refresh() end })
 	win.rows = {}
 	win.summary = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")

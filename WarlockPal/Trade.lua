@@ -141,8 +141,7 @@ end
 ns.Shell:AddPage({
 	key = "trade", label = "Trade Healthstone", tool = true, order = 82,
 	short = "Healthstone button on the trade window",
-	desc = "While you trade, a Healthstone button sits next to the trade window. Click it and your best Healthstone goes in. "
-		.. "With none in your bags, the click makes one (1 Soul Shard) and puts it in once it's made.",
+	desc = "A Healthstone button beside the trade window: one click puts your best one in, or makes one first (1 Soul Shard).",
 	build = function(f, ui)
 		local x, y = 8, -60
 		ui.Check(f, "Show the button while trading", x, y, function() return db().show end,

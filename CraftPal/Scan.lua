@@ -86,7 +86,9 @@ local function ScanModern(profs)
 	local ids = T.GetAllRecipeIDs and T.GetAllRecipeIDs()
 	if type(ids) ~= "table" or #ids == 0 then return nil end
 	local found = { i = {}, s = {} }
-	local all = {}
+	local all, colors = {}, {}
+	local mine = ns.Data.Mine()
+	mine.rid = mine.rid or {}
 	local BASIC = Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic or 1
 	for _, rid in ipairs(ids) do
 		local info = T.GetRecipeInfo(rid)
@@ -109,6 +111,8 @@ local function ScanModern(profs)
 			all[key] = U.Clean(info.name) or true
 			if info.learned then
 				if item then found.i[item] = true else found.s[rid] = true end
+				colors[key] = ns.Level.Norm(info.relativeDifficulty or info.difficulty)
+				mine.rid[key] = rid -- to craft it from our window
 				-- reagents
 				local list, made = {}, 1
 				if sch and type(sch.reagentSlotSchematics) == "table" then
@@ -137,6 +141,7 @@ local function ScanModern(profs)
 		end
 	end
 	ns.Missing.LearnAll(prof, all)
+	ns.Level.Record(prof, colors)
 	return prof, found, "modern"
 end
 
@@ -148,6 +153,7 @@ local function ScanClassicTrade(profs)
 	local prof = MatchProf(profs, (GetTradeSkillLine()))
 	if not prof then return nil end
 	local found = { i = {}, s = {} }
+	local colors = {}
 	local n = 0
 	for i = 1, GetNumTradeSkills() do
 		local _, kind = GetTradeSkillInfo(i)
@@ -164,6 +170,7 @@ local function ScanClassicTrade(profs)
 					local rk, rid = IdFromLink(GetTradeSkillReagentItemLink and GetTradeSkillReagentItemLink(i, r))
 					if rk == "i" and count then list[#list + 1] = { rid, count } end
 				end
+				colors[k .. id] = ns.Level.Norm(kind)
 				local made = GetTradeSkillNumMade and GetTradeSkillNumMade(i)
 				ns.Mats.Learn(k .. id, made, list)
 				if spell and GetTradeSkillCooldown then ns.Cooldowns.Seen(spell, U.Clean(GetTradeSkillCooldown(i)) or 0) end
@@ -171,6 +178,7 @@ local function ScanClassicTrade(profs)
 		end
 	end
 	if n == 0 then return nil end
+	ns.Level.Record(prof, colors)
 	return prof, found, "classic"
 end
 
@@ -180,6 +188,7 @@ local function ScanClassicCraft(profs)
 	local prof = MatchProf(profs, line)
 	if not prof then return nil end -- e.g. hunter Beast Training uses this window too
 	local found = { i = {}, s = {} }
+	local colors = {}
 	local n = 0
 	for i = 1, GetNumCrafts() do
 		local _, _, kind = GetCraftInfo(i)
@@ -196,10 +205,12 @@ local function ScanClassicCraft(profs)
 					if rk == "i" and count then list[#list + 1] = { rid, count } end
 				end
 				ns.Mats.Learn(k .. id, 1, list)
+				colors[k .. id] = ns.Level.Norm(kind)
 			end
 		end
 	end
 	if n == 0 then return nil end
+	ns.Level.Record(prof, colors)
 	return prof, found, "craft"
 end
 
@@ -219,7 +230,10 @@ function S.ScanOpen(which)
 		local d = ns.db.diag
 		d.lastScan = { when = time(), which = which, api = api or "none", prof = prof }
 	end
-	if prof then ns.Data.MergeMine(prof, found) end
+	if prof then
+		ns.Data.MergeMine(prof, found)
+		if ns.Craft then ns.Craft.Seen(prof) end
+	end
 	return prof, found
 end
 

@@ -9,6 +9,7 @@ local Shell = ns.Shell
 local ui = Shell.ui
 
 local MAX_LEVEL = 60
+local unpack = unpack or table.unpack
 local ICON_UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local CODES = {
@@ -129,6 +130,172 @@ local function Ranked(slot, level, mine)
 	return out
 end
 
+---------------------------------------------------------------------------
+-- Set bonuses (SetData.lua). A set's pieces go in when the bonus they earn
+-- beats what the pieces give up against the best single items for those
+-- slots. Pieces BisData doesn't have are read from the game (stats, slot,
+-- level), so the first look may come before the game has loaded them.
+---------------------------------------------------------------------------
+
+local EQUIP = {
+	INVTYPE_HEAD = "head", INVTYPE_NECK = "neck", INVTYPE_SHOULDER = "shoulder", INVTYPE_CLOAK = "back",
+	INVTYPE_CHEST = "chest", INVTYPE_ROBE = "chest", INVTYPE_WRIST = "wrist", INVTYPE_HAND = "hands",
+	INVTYPE_WAIST = "waist", INVTYPE_LEGS = "legs", INVTYPE_FEET = "feet", INVTYPE_FINGER = "finger",
+	INVTYPE_TRINKET = "trinket",
+}
+local SET_SLOTS = { head = true, neck = true, shoulder = true, back = true, chest = true, wrist = true,
+	hands = true, waist = true, legs = true, feet = true, finger = true, trinket = true }
+local SP_PER_DMG_PCT = 9 -- spell power worth 1% more damage, at level 60
+
+local byID, setsOf, gameItems
+local function Index()
+	if byID then return end
+	byID, setsOf, gameItems = {}, {}, {}
+	for _, it in ipairs(Items()) do byID[it.id] = it end
+	for _, set in ipairs(ns.BIS_SETS or {}) do
+		if set.level and set.match then
+			for _, it in ipairs(Items()) do
+				if it.name:find(set.match) and it.req < set.level then
+					it.req = set.level
+					it.source = it.source .. " (level " .. set.level .. " quest line)"
+				end
+			end
+		end
+	end
+	for _, set in ipairs(ns.BIS_SETS or {}) do
+		for _, id in ipairs(set.pieces) do
+			setsOf[id] = setsOf[id] or {}
+			table.insert(setsOf[id], set)
+			-- a set only obtainable at some level (quest line): its pieces too
+			if set.level and byID[id] and byID[id].req < set.level then
+				byID[id].req = set.level
+				byID[id].source = byID[id].source .. " (level " .. set.level .. " quest line)"
+			end
+		end
+	end
+end
+
+-- A set piece as an item: from BisData, or from the game.
+local function Piece(id, set)
+	Index()
+	if byID[id] then return byID[id] end
+	local it = gameItems[id]
+	if it then return it end
+	local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+	local ok, name, link, quality, _, minLevel, _, _, _, equipLoc = pcall(fn, id)
+	if not ok or not name or C.IsSecret(name) then
+		PalTip.Ask(id)
+		return nil
+	end
+	local stats = ns.Weights:Stats(link)
+	if not stats then return nil end
+	it = { id = id, name = name, quality = quality or 4, slot = EQUIP[equipLoc], req = minLevel or 1,
+		stats = stats, source = set.name .. " (set piece)", tag = set.tag, fromGame = true }
+	if set.level and it.req < set.level then it.req = set.level end
+	gameItems[id] = it
+	return it
+end
+
+local function ItemScore(it, level, mine)
+	local stats = it.stats or Convert(it.raw, mine)
+	return ns.Weights:ScoreStats(stats, it.slot == "wand", level) or 0
+end
+
+-- Score of a set's bonuses with n pieces on.
+local function BonusScore(set, n, level)
+	local total = 0
+	for _, b in ipairs(set.bonus) do
+		if b.n <= n and next(b.s) then
+			local st = {}
+			for k, v in pairs(b.s) do
+				if k == "dmg" then st.sp = (st.sp or 0) + v * SP_PER_DMG_PCT * math.min(level, MAX_LEVEL) / MAX_LEVEL
+				else st[k] = (st[k] or 0) + v end
+			end
+			total = total + (ns.Weights:ScoreStats(st, false, level) or 0)
+		end
+	end
+	return total
+end
+M.BonusScore = BonusScore
+M.Piece = function(_, id, set) return Piece(id, set) end
+
+-- Puts the worthwhile set pieces at the top of their slots' lists.
+local function ApplySets(picks, level, mine)
+	local used, chosen = {}, {}
+	for _ = 1, 4 do -- at most a few sets fit at once
+		local best
+		for _, set in ipairs(ns.BIS_SETS or {}) do
+			local bySlot = {}
+			if chosen[set] then set = { pieces = {}, bonus = {} } end
+			for _, id in ipairs(set.pieces) do
+				local it = Piece(id, set)
+				if it and it.slot and SET_SLOTS[it.slot] and not used[it.slot] and Allowed(it, level) then
+					local ps = ItemScore(it, level, mine)
+					if not bySlot[it.slot] or ps > bySlot[it.slot].ps then bySlot[it.slot] = { it = it, ps = ps } end
+				end
+			end
+			local cand = {}
+			for slot, c in pairs(bySlot) do
+				local list = picks[slot] or {}
+				-- a set ring or trinket takes the place of the weaker of the two
+				local base = (slot == "finger" or slot == "trinket") and (list[2] or list[1]) or list[1]
+				c.slot, c.loss = slot, (base and base.score or 0) - c.ps
+				if base and base.item.id == c.it.id then c.loss = 0 end
+				cand[#cand + 1] = c
+			end
+			table.sort(cand, function(a, b) return a.loss < b.loss end)
+			local lost = 0
+			for n = 1, #cand do
+				lost = lost + cand[n].loss
+				local bonus = n >= 2 and BonusScore(set, n, level) or 0
+				local net = bonus - lost
+				if bonus > 0 and net > 0.05 and (not best or net > best.net) then
+					best = { set = set, n = n, bonus = bonus, net = net, cand = { unpack(cand, 1, n) } }
+				end
+			end
+		end
+		if not best then break end
+		chosen[best.set] = true
+		for _, c in ipairs(best.cand) do
+			used[c.slot] = true
+			local list = picks[c.slot] or {}
+			for i = #list, 1, -1 do
+				if list[i].item.id == c.it.id or list[i].item.name == c.it.name then table.remove(list, i) end
+			end
+			table.insert(list, 1, { item = c.it, score = c.ps + best.bonus / best.n, own = c.ps,
+				set = best.set, setN = best.n, setBonus = best.bonus })
+			picks[c.slot] = list
+		end
+		picks.sets = picks.sets or {}
+		table.insert(picks.sets, { set = best.set, n = best.n, bonus = best.bonus, net = best.net })
+	end
+end
+
+-- Worn set pieces get their share of the bonus you have on now.
+local wornShare, wornKey
+local function WornShares(level)
+	local key = level .. ":" .. tostring(GetTime and GetTime() or 0)
+	if wornKey == key then return wornShare end
+	Index()
+	wornKey, wornShare = key, {}
+	local count, ids = {}, {}
+	for slot = 1, 19 do
+		local ok, link = pcall(GetInventoryItemLink, "player", slot)
+		local id = ok and type(link) == "string" and not C.IsSecret(link) and tonumber(link:match("item:(%d+)"))
+		if id and setsOf[id] then
+			ids[#ids + 1] = id
+			for _, set in ipairs(setsOf[id]) do count[set] = (count[set] or 0) + 1 end
+		end
+	end
+	for _, id in ipairs(ids) do
+		for _, set in ipairs(setsOf[id]) do
+			local n = count[set]
+			if n >= 2 then wornShare[id] = (wornShare[id] or 0) + BonusScore(set, n, level) / n end
+		end
+	end
+	return wornShare
+end
+
 -- The picks for a level: slot -> ranked list. "mainhand" is the best
 -- two-hander or one-hander, and "offhand" is empty when a two-hander wins.
 function M:Compute(level)
@@ -138,6 +305,7 @@ function M:Compute(level)
 	else
 		level, mine = self:Level()
 	end
+	Index() -- applies set level limits before ranking
 	local picks = {}
 	for _, slot in ipairs({ "head", "neck", "shoulder", "back", "chest", "wrist", "hands",
 		"waist", "legs", "feet", "finger", "trinket", "wand" }) do
@@ -151,6 +319,8 @@ function M:Compute(level)
 	else
 		picks.mainhand, picks.offhand = one, off
 	end
+	local ok, err = pcall(ApplySets, picks, level, mine)
+	if not ok and ns.Report then ns:Report("Best in slot sets", err) end
 	picks.level, picks.mine = level, mine
 	return picks
 end
@@ -165,7 +335,10 @@ local function Worn(slot, level)
 	if not ok or type(link) ~= "string" or C.IsSecret(link) then return 0, nil end
 	local stats = ns.Weights:Stats(link)
 	local s = stats and ns.Weights:ScoreStats(stats, slot == 18, level) or 0
-	return s or 0, ItemID(link), link
+	local id = ItemID(link)
+	local okS, shares = pcall(WornShares, level)
+	if okS and id and shares[id] then s = (s or 0) + shares[id] end
+	return s or 0, id, link
 end
 M.Worn = Worn
 
@@ -228,11 +401,30 @@ local function ShowTip(rowFrame)
 		GameTooltip:SetHyperlink("item:" .. it.id)
 	end
 	GameTooltip:AddLine(" ")
-	GameTooltip:AddLine("WarlockPal best in slot", 0.58, 0.51, 0.79)
+	if ns.Kit and ns.Kit.TipHead then
+		ns.Kit.TipHead(GameTooltip, "WarlockPal best in slot")
+	else
+		GameTooltip:AddLine("WarlockPal best in slot", 1, 0.82, 0)
+	end
 	GameTooltip:AddLine("Where: " .. it.source .. (SOURCE_TAG[it.tag] and (" (" .. SOURCE_TAG[it.tag] .. ")") or ""), 1, 1, 1, true)
 	GameTooltip:AddLine(("Score %s at level %d, needs level %d"):format(Fmt(d.pick.score), d.level, it.req), 0.8, 0.8, 0.8)
+	if d.pick.set then
+		local set, est = d.pick.set, false
+		GameTooltip:AddLine(("Part of %s: picked with %d pieces for their set bonus (+%s, shared by the pieces; this one alone %s)"):format(
+			set.name, d.pick.setN, Fmt(d.pick.setBonus), Fmt(d.pick.own or 0)), 0.2, 1, 0.6, true)
+		for _, b in ipairs(set.bonus) do
+			local on = b.n <= d.pick.setN
+			if b.est then est = true end
+			GameTooltip:AddLine(("  (%d) %s%s"):format(b.n, b.text, b.est and " *" or ""), on and 0.2 or 0.5, on and 1 or 0.5, on and 0.6 or 0.5, true)
+		end
+		if est then GameTooltip:AddLine("  * an effect, scored as an estimate", 0.6, 0.6, 0.6) end
+	end
 	if d.worn and d.worn.link then
 		GameTooltip:AddLine(("You wear: %s (%s)"):format(d.worn.link, Fmt(d.worn.score)), 0.8, 0.8, 0.8)
+	end
+	if ns.BisNote and not d.isWorn then
+		local on = ns.BisNote.Has(it)
+		GameTooltip:AddLine(on and "On your NotePal list. Alt+click to take it off." or ns.BisNote.HINT, 0.5, 0.8, 1, true)
 	end
 	if d.alts and #d.alts > 0 then
 		GameTooltip:AddLine("Next best:", 0.8, 0.8, 0.8)
@@ -271,6 +463,10 @@ local function BuildRow(f, i, y)
 	r:SetScript("OnClick", function(self)
 		-- shift-click puts the item in chat, like a bag item
 		local d = self.data
+		if d and d.pick and ns.BisNote and ns.BisNote.Click(d.pick) then
+			if self:IsMouseOver() then ShowTip(self) end
+			return
+		end
 		if d and d.pick and IsShiftKeyDown and IsShiftKeyDown() and ChatEdit_InsertLink and GetItemInfo then
 			local _, link = GetItemInfo(d.pick.item.id)
 			if link then ChatEdit_InsertLink(link) end
@@ -287,13 +483,13 @@ function M:Render(rowsUI, info)
 		local alts = {}
 		local list = picks[row[2]] or {}
 		for k = row[3] + 1, math.min(#list, row[3] + 3) do alts[#alts + 1] = list[k] end
-		r.data = { pick = pick, worn = worn, level = picks.level, alts = alts }
+		r.data = { pick = pick, worn = worn, isWorn = isWorn, level = picks.level, alts = alts }
 		r.label:SetText(row[1])
 		if pick then
 			local it = pick.item
 			r.icon:SetTexture(Icon(it.id))
 			r.icon:Show()
-			r.name:SetText(("|cff%s%s|r"):format(QUALITY[it.quality] or "ffffff", it.name))
+			r.name:SetText(("|cff%s%s|r%s"):format(QUALITY[it.quality] or "ffffff", it.name, pick.set and "  |cff33ff99(set)|r" or ""))
 			r.score:SetText(Fmt(pick.score))
 			local d = pick.score - (worn and worn.score or 0)
 			if isWorn then
@@ -421,7 +617,8 @@ local function Soon()
 	if C_Timer and C_Timer.After then C_Timer.After(0.3, go) else go() end
 end
 for _, e in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "GET_ITEM_INFO_RECEIVED" }) do
-	ns:On(e, function(event)
+	ns:On(e, function(event, _, ok)
+		if event == "GET_ITEM_INFO_RECEIVED" and PalTip.Failed(ok) then return end -- nothing new to show
 		if event ~= "GET_ITEM_INFO_RECEIVED" then ns.Weights:Changed() end
 		Soon()
 	end)

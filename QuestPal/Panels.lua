@@ -56,12 +56,12 @@ local function OnOffer(event)
 	if not id or id == 0 then return end
 	C.ScanLog()
 	if S().giverPanel then
-		giver = giver or MakePanel("QuestPalGiverPanel", "QuestPal: where this quest leads")
+		giver = giver or MakePanel("QuestPalGiverPanel", "QuestPal: quest chain")
 		ShowBeside(giver, QuestFrame, id)
 	end
 	if event == "QUEST_DETAIL" then U.Guard("the picks alert", ns.Rewards.OnOffer, id) end
 	if event == "QUEST_DETAIL" and S().screenWarn and C.Get(id) and C.Summary(id).more == 0 and not ns.Rewards.LeadsToPick(id) then
-		UIErrorsFrame:AddMessage("QuestPal: " .. (C.Get(id).name) .. " is a dead end (no follow-up quest).", 1, 0.35, 0.35)
+		UIErrorsFrame:AddMessage("QuestPal: " .. (C.Get(id).name) .. " has no follow-up quest.", 1, 0.35, 0.35)
 	end
 end
 
@@ -117,8 +117,10 @@ local lastSet = setmetatable({}, { __mode = "k" })     -- FontString -> text we 
 function P.TagFor(id)
 	if not C.Get(id) then return nil end
 	local s = C.Summary(id)
-	if s.more == 0 then return " |cffff5555(dead end)|r" end
-	return (" |cff55ff55(+%d)|r"):format(s.more)
+	local inst = C.InstancesAhead(id)[1]
+	local icon = inst and (" " .. C.InstanceIcon(inst.kind, 12)) or ""
+	if s.more == 0 then return " |cffff5555(no follow-up)|r" .. icon end
+	return (" |cff55ff55(+%d more)|r"):format(s.more) .. icon
 end
 
 local busy = false
@@ -187,14 +189,21 @@ local function OnAccepted(a, b)
 	if not q then return end
 	local s = C.Summary(id)
 	if s.more == 0 then
-		U.Print(("|cffffffff%s|r: |cffff5555dead end|r, nothing known follows it."):format(q.name))
+		U.Print(("|cffffffff%s|r: |cffff5555no follow-up quest|r."):format(q.name))
 	else
 		local nxt = {}
 		for _, n in ipairs(C.Next(id)) do nxt[#nxt + 1] = C.Get(n).name end
-		U.Print(("|cffffffff%s|r: |cff55ff55leads to %d more|r (next: %s)."):format(q.name, s.more, table.concat(nxt, ", ")))
+		U.Print(("|cffffffff%s|r: |cff55ff55%d more quest%s in this chain|r (next: %s)."):format(q.name, s.more, s.more == 1 and "" or "s", table.concat(nxt, ", ")))
 	end
 	local pick = ns.Rewards.PickLine(id)
 	if pick then U.Print(pick) end
+	for _, d in ipairs(C.InstancesAhead(id)) do
+		if d.steps == 0 then
+			U.Print(("%s |cff66bbffThis is a %s quest: %s.|r"):format(C.InstanceIcon(d.kind), d.kind, d.name))
+		else
+			U.Print(("%s |cff66bbffLeads to %s %s: %s, %d quest%s later.|r"):format(C.InstanceIcon(d.kind), d.kind == "raid" and "a" or "a", d.kind, d.name, d.steps, d.steps == 1 and "" or "s"))
+		end
+	end
 end
 
 function P.HideAll()

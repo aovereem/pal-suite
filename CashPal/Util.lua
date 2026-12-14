@@ -43,6 +43,39 @@ end
 
 U.GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 
+-- "itemID:bonus1.bonus2" from an item link: random-suffix gear ("of the Owl", "of
+-- Shadow Wrath") is one item id with different bonus ids, and each suffix sells for a
+-- very different price. Nil when the link has no bonus ids.
+-- item:ID:enchant:gem1:gem2:gem3:gem4:suffix:unique:linkLevel:spec:mask:context:numBonus:bonus...
+function U.SuffixKey(link)
+	local s = type(link) == "string" and link:match("item:([%-%d:]+)")
+	if not s then return nil end
+	local f = {}
+	for v in (s .. ":"):gmatch("([^:]*):") do f[#f + 1] = v end
+	local id, n = tonumber(f[1]), tonumber(f[13])
+	if not (id and n and n > 0) then return nil end
+	local b = {}
+	for i = 1, n do
+		local v = tonumber(f[13 + i])
+		if not v then return nil end
+		b[#b + 1] = v
+	end
+	return id .. ":" .. table.concat(b, ".")
+end
+
+-- Weapons and armor: the only items with random suffixes.
+local gearCache = {}
+function U.IsGear(id)
+	local g = gearCache[id]
+	if g == nil then
+		local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+		local class = f and select(6, f(id))
+		g = class == 2 or class == 4
+		gearCache[id] = g
+	end
+	return g
+end
+
 -- Names we already know, so a line never reads "item 11176" while the game is
 -- still loading the item (it forgets item data often, so names would flip back
 -- and forth). Every name the game gives us is saved in CashPalDB.names; these
@@ -67,12 +100,11 @@ function U.ItemName(id)
 		if saved and saved[id] ~= name then saved[id] = name end
 		return name
 	end
-	if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+	PalTip.Ask(id) -- once a minute at most: asking on every redraw keeps tooltips flickering
 	return (saved and saved[id]) or U.KNOWN_NAMES[id] or ("item " .. id)
 end
 
 -- Asks the game for items ahead of time, so their names are ready.
 function U.Preload(ids)
-	if not (C_Item and C_Item.RequestLoadItemDataByID) then return end
-	for id in pairs(ids) do pcall(C_Item.RequestLoadItemDataByID, id) end
+	for id in pairs(ids) do PalTip.Ask(id) end
 end

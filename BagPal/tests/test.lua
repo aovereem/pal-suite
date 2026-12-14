@@ -68,7 +68,53 @@ ok(NS.Decor.FreeText() == "5/16 free   |cffb48cffSoul bag 18/20|r", "free text: 
 BagPal_OnAddonCompartmentClick(nil, "RightButton")
 ok(BagPalMenu ~= nil and BagPalMenu:IsShown(), "settings menu opens on right-click")
 for _, r in ipairs(BagPalMenu.rows) do if r.label:GetText() ~= "Open / close bags" then r.scripts.OnClick() end end
-ok(#BagPalMenu.heads == 3, "menu has section headers")
+ok(#BagPalMenu.heads == 4, "menu has section headers")
+
+-- whole bank view: three purchased tabs shown at once
+Enum = { BankType = { Character = 0, Account = 2 } }
+T.bags[6] = { 98, 0, { [1] = { 5000, 2 }, [98] = { 1000, 1 } } }
+T.bags[7] = { 98, 0, { [5] = { 2589, 20 } } }
+T.bags[8] = { 98, 0, {} }
+C_Bank = { FetchPurchasedBankTabData = function(t)
+	if t == 0 then return { { ID = 6, name = "Mats" }, { ID = 7, name = "" }, { ID = 8, name = "Gear" } } end
+	return {}
+end }
+BagPalDB.settings.wholeBank = true
+NS.Decor.lockMode = false
+BagPalDB.settings.questMarks = true
+BankFrame = T.New("BankFrame", UIParent); BankFrame.shown = false
+BankFrame.GetHeight = function() return 500 end
+NS.Bank.Init()
+BankFrame.shown = true
+fire("BANKFRAME_OPENED"); T.RunTimers()
+local bw = BagPalBankFrame
+ok(bw and bw.shown, "bank open: whole-bank window shown")
+ok(BankFrame.alpha == 0, "game's paged bank is see-through underneath")
+local shownBtns, firstBtn = 0, nil
+for _, f in ipairs(T.frames) do
+	local bag, slot = rawget(f, "bag"), rawget(f, "slot")
+	if not rawget(f, "icon") then bag = nil end
+	if bag == 6 and slot == 1 then firstBtn = f end
+	if type(bag) == "number" and bag >= 6 and f.shown and slot then shownBtns = shownBtns + 1 end
+end
+ok(shownBtns == 294, "all 3 tabs x 98 slots laid out: " .. shownBtns)
+ok(firstBtn and firstBtn.link and firstBtn.bagPalLayer and firstBtn.bagPalLayer.border.shown, "quest mark shows on a bank item")
+firstBtn.scripts.OnClick(firstBtn, "LeftButton")
+ok(T.picked and T.picked[1] == 6 and T.picked[2] == 1, "left-click picks the bank item up")
+local used
+C_Container.UseContainerItem = function(b, s) used = { b, s } end
+firstBtn.scripts.OnClick(firstBtn, "RightButton")
+ok(used and used[1] == 6, "right-click moves it to the bags")
+BagPalBankSearch.text = "linen"; NS.Bank.Layout()
+ok(firstBtn.alpha == 0.25, "search dims items that don't match")
+BagPalBankSearch.text = ""
+BankFrame.shown = false
+fire("BANKFRAME_CLOSED")
+ok(not bw.shown and BankFrame.alpha == 1, "bank closed: window gone, game bank restored")
+BankFrame.shown = true; fire("BANKFRAME_OPENED"); T.RunTimers()
+BagPalDB.settings.wholeBank = false; NS.Bank.Update()
+ok(not bw.shown and BankFrame.alpha == 1, "setting off: the game's paged bank")
+BagPalDB.settings.wholeBank = true
 
 for _, p in ipairs(T.printed) do out("chat: " .. p) end
 out(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))

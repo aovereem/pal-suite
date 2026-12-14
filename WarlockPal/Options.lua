@@ -37,7 +37,7 @@ Shell:AddPage({
 		ui.Check(f, "Lock all WarlockPal frames", x, y, function() return ns.db.locked end, function(v)
 			ns.db.locked = v
 			if ns.CCT.loaded then ns.CCT:ApplyLock() end
-		end, "Unlocked, you can drag the WarlockPal bars and icons around (out of combat). Right-click the minimap button to switch quickly.")
+		end, "Unlock to drag WarlockPal's bars and icons (out of combat). Right-click the minimap button to switch.")
 		y = y - 32
 		local reload = ui.Button(f, "Reload UI", 110, function() if ReloadUI then ReloadUI() end end)
 		reload:SetPoint("TOPLEFT", x + 4, y)
@@ -66,7 +66,7 @@ Shell:AddPage({
 Shell:AddPage({
 	key = "cc", label = "Crowd control", tool = true, order = 20,
 	short = "Fear / Banish / Seduce timers and focus cast buttons",
-	desc = "Timers for your Fear, Banish, Seduction, Enslave, Death Coil and Howl, alerts when they break, and a bar of buttons that cast on your mouseover / focus / target.",
+	desc = "Timers and break alerts for Fear, Banish, Seduction, Enslave, Death Coil and Howl, plus buttons that cast on your mouseover, focus or target.",
 	build = function(f)
 		local x, y = 8, TOP
 		local function line(text, get, set, tip, noCombat)
@@ -89,7 +89,7 @@ Shell:AddPage({
 		line("Put a raid icon on what I CC", function() return ns.db.mark end, function(v)
 			ns.db.mark = v
 			ns.CCT:OnSpellsChanged()
-		end, "Fear, Banish and Seduction from the WarlockPal buttons or keybinds put this icon on the mob. Pick which icon below.", true)
+		end, "Fear, Banish and Seduction cast from WarlockPal mark the mob with this icon.", true)
 
 		local icons = {}
 		for i = 1, 8 do
@@ -143,9 +143,8 @@ Shell:AddPage({
 		reset:SetPoint("LEFT", test, "RIGHT", 6, 0)
 		y = y - 36
 
-		ui.Note(f, "The buttons and keybinds cast on the mob under your mouse, else your focus, else your target. Keybinds: "
-			.. "Esc > Options > Keybindings > AddOns > WarlockPal.\n\n"
-			.. "To set a focus: right-click a mob's portrait and pick Set Focus.", x, y, 440)
+		ui.Note(f, "Casts on the mob under your mouse, else your focus, else your target. To set a focus, right-click a portrait > Set Focus.\n\n"
+			.. "Keybinds: Esc > Options > Keybindings > AddOns > WarlockPal.", x, y, 440)
 	end,
 })
 
@@ -227,7 +226,7 @@ Shell:AddPage({
 Shell:AddPage({
 	key = "dots", label = "DoT kill bar", tool = true, order = 30,
 	short = "shows when your DoTs will finish the target",
-	desc = "Shades the part of your target's health that your DoTs will still burn off. When the shading covers all of it, a skull shows: the mob dies without another cast.",
+	desc = "Shades the health your DoTs will still burn off. A skull means the mob dies without another cast.",
 	build = function(f) ns.Dots:BuildOptions(f, ui, TOP) end,
 })
 

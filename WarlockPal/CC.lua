@@ -13,7 +13,7 @@ local C = ns.C
 local M = ns:NewModule("CCT", "cc")
 
 local MAX_ROWS = 8
-local BUTTONS = { "fear", "banish", "seduce", "coil" }
+local BUTTONS = { "fear", "banish", "enslave", "seduce", "coil" }
 
 M.active = {}   -- tracked CCs: { cc, spellId, guid, name, icon, start, expires, token, seen, warned }
 M.pending = {}  -- castGUID -> what we're casting at
@@ -318,17 +318,18 @@ end
 
 local function CreateBar()
 	local bar = CreateFrame("Frame", "WarlockPalBar", UIParent, "BackdropTemplate")
-	bar:SetSize(230, 58)
+	bar:SetSize(262, 58)
 	bar:SetMovable(true)
 	bar:SetClampedToScreen(true)
 	bar:RegisterForDrag("LeftButton")
 	bar:SetScript("OnDragStart", function(self)
-		if not ns.db.locked and not InCombatLockdown() then self:StartMoving() end
+		if not ns.db.locked and not InCombatLockdown() then ns.Kit.BeginMove(self) end
 	end)
 	bar:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		ns:SavePosition(self, "main")
-		M:AnchorList()
+		ns.Kit.EndMove(self, function(f)
+			ns:SavePosition(f, "main")
+			M:AnchorList()
+		end)
 	end)
 	ns:ApplyBackdrop(bar)
 	ns:RestorePosition(bar, "main")
@@ -428,9 +429,91 @@ local function CreateList()
 	M.list = list
 end
 
+---------------------------------------------------------------------------
+-- Ring buttons: Banish and Subjugate Demon floating round the dock's orb,
+-- only while your target or focus is something they work on. Out of combat
+-- they really hide; in a fight the game won't let a secure button hide, so
+-- they fade to invisible instead (the spot still takes clicks).
+---------------------------------------------------------------------------
+
+-- which creature types each one works on (what UnitCreatureType says)
+local RING_TYPES = {
+	banish = { Demon = true, Elemental = true },
+	enslave = { Demon = true },
+}
+M.RING_TYPES = RING_TYPES
+M.ring = {}
+
+local function CreatureType(unit)
+	if not (C.Test(UnitExists, unit) and C.Test(UnitCanAttack, "player", unit)) then return nil end
+	if C.Test(UnitIsDeadOrGhost, unit) then return nil end
+	local ok, kind = pcall(UnitCreatureType, unit)
+	if not ok or C.IsSecret(kind) or type(kind) ~= "string" then return "?" end
+	return kind
+end
+
+-- true when the target or focus is something this spell works on. An
+-- unreadable type counts as yes, so the button is never missing when needed.
+function M:RingWanted(key)
+	local types = RING_TYPES[key]
+	for _, unit in ipairs({ "target", "focus" }) do
+		local kind = CreatureType(unit)
+		if kind == "?" or (kind and types[kind]) then return true end
+	end
+	return false
+end
+
+-- Docked, learned, and the CC module on: the button may show at all.
+function M:RingAllowed(key)
+	return ns.Dock and ns.Dock:Holds(key) and ns.known[key] and true or false
+end
+
+function M:UpdateRing(entering)
+	for key, b in pairs(self.ring) do
+		local allowed = self:RingAllowed(key)
+		local want = allowed and self:RingWanted(key)
+		if entering then
+			-- the fight is starting: last moment to show it, so it can fade
+			-- in during the fight when you pick a demon
+			b:SetShown(allowed)
+		elseif not InCombatLockdown() then
+			b:SetShown(want)
+		end
+		b:SetAlpha(want and 1 or 0)
+	end
+end
+
+local function CreateRingButtons()
+	for _, key in ipairs({ "banish", "enslave" }) do
+		local b = ns:SpellButton("WarlockPalRing_" .. key, UIParent, (ns.Dock and ns.Dock:Btn(key)) or 30)
+		b.key = key
+		b:Hide()
+		b:SetScript("PreClick", function()
+			M.pressed = (Hostile("mouseover") and "mouseover") or (Hostile("focus") and "focus") or "target"
+			M.pressedAt = GetTime()
+		end)
+		b:SetScript("OnEnter", function(self)
+			local cc = ns.CC_BY_KEY[self.key]
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(cc and cc.name or self.key)
+			GameTooltip:AddLine("Casts on the mob under your mouse, else your focus, else your target.", 0.8, 0.8, 0.8)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		M.ring[key] = b
+		ns:RestorePosition(b, key, { "CENTER", "CENTER", 0, -200 })
+	end
+end
+
 function M:Init()
 	CreateBar()
 	CreateList()
+	CreateRingButtons()
+	ns:On("PLAYER_TARGET_CHANGED", function() M:UpdateRing() end)
+	ns:On("PLAYER_FOCUS_CHANGED", function() M:UpdateRing() end)
+	ns:On("UNIT_FLAGS", function(_, unit) if unit == "target" or unit == "focus" then M:UpdateRing() end end)
+	ns:On("PLAYER_REGEN_DISABLED", function() M:UpdateRing(true) end)
+	ns:On("PLAYER_REGEN_ENABLED", function() M:UpdateRing() end)
 	self:ApplyScale()
 	self:ApplyLock()
 	self:ApplyVisibility()
@@ -467,13 +550,19 @@ function M:OnSpellsChanged()
 		b.icon:SetTexture(cc.icon)
 		b:SetAttribute("type", "macro")
 		local macro = ("/cast [@mouseover,harm,nodead][@focus,harm,nodead][] %s"):format(cc.name)
-		if ns.db.mark and key ~= "coil" then
+		if ns.db.mark and key ~= "coil" and key ~= "enslave" then
 			macro = macro .. ("\n/tm [@mouseover,harm,nodead][@focus,harm,nodead][] %d"):format(ns.db.markIcon)
 		end
 		b:SetAttribute("macrotext", macro)
 		b.icon:SetDesaturated(not ns.known[key])
 		b:SetAlpha(ns.known[key] and 1 or 0.35)
 	end
+	for key, b in pairs(self.ring) do
+		local cc = ns.CC_BY_KEY[key]
+		b:SetSpell(cc.name, ("/cast [@mouseover,harm,nodead][@focus,harm,nodead][] %s"):format(cc.name))
+		if cc.icon then b.icon:SetTexture(cc.icon) end
+	end
+	self:UpdateRing()
 end
 
 -- Puts the CC list right under the bar (same spot when the bar is hidden).

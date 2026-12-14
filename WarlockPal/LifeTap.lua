@@ -261,7 +261,7 @@ end
 ns.Shell:AddPage({
 	key = "lifetap", label = "Life Tap", tool = true, order = 70,
 	short = "lights up when it's safe to Life Tap",
-	desc = "A Life Tap button that glows when your mana is low and your health is high enough, or when a heal over time is ticking on you. Your own health bar then shows the tap (red) and what your HoTs will still heal (green). On Forever, Life Tap scales with Spirit.",
+	desc = "A Life Tap button that glows when tapping is safe: mana low and health high, or a heal over time on you. Your health bar shows what the tap costs (red) and what your HoTs will heal back (green).",
 	build = function(f, ui)
 		local x, y = 8, -60
 		ui.Check(f, "Show the Life Tap button", x, y, function() return db().show end, function(v) db().show = v; M:Apply() end, nil, true)
@@ -278,14 +278,12 @@ ns.Shell:AddPage({
 		y = y - 32
 		ui.Check(f, "Show the tap on my health bar", x, y + 0, function() return db().band ~= false end,
 			function(v) db().band = v end,
-			"On your own health bar, while the button is lit: red = the health a Life Tap takes, green = what your HoTs will still heal. Green past the red = a free tap.")
+			"Red = health the tap takes, green = what your HoTs will still heal. Green past the red = a free tap.")
 		y = y - 26
 		ui.Check(f, "Light up while a heal over time is on me", x, y, function() return db().hot ~= false end,
 			function(v) db().hot = v end,
-			"Renew, Rejuvenation, Regrowth, or any buff whose tooltip heals you over time. "
-			.. "The button then shows \"HoT\" and lights up unless your mana is nearly full: the heal pays back the tap.")
+			"Renew, Rejuvenation or any heal over time pays back the tap, so the button lights up (shows \"HoT\") unless your mana is nearly full.")
 		y = y - 36
-		ui.Note(f, "Drag the button (when frames are unlocked) to move it. If the game hides your mana or health from addons "
-			.. "in combat, it stays dim then.", x, y, 440)
+		ui.Note(f, "Unlock frames to drag it. It stays dim when the game hides your mana or health in combat.", x, y, 440)
 	end,
 })

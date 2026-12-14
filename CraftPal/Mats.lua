@@ -149,3 +149,39 @@ function M.Init()
 	ns.Comm.On("M", OnAsk)
 	ns.Comm.On("N", OnAnswer)
 end
+
+-- ---------------------------------------------------------------- breakdown
+-- The materials of `crafts` crafts of `key`, broken down through every reagent
+-- you can craft yourself (Bolt of Linen Cloth -> Linen Cloth), as far as needed.
+-- What your bags already hold of an in-between item is not crafted again.
+-- -> rows { id, need, have, price, depth, crafts (when you'd craft it), made },
+--    raw  { [itemID] = total needed of things you don't craft }
+function M.Tree(key, crafts, canCraft)
+	canCraft = canCraft or function(k) return ns.Board.ICanCraft(k) end
+	local rows, raw = {}, {}
+	local function Walk(k, n, depth, seen)
+		local r = M.Get(k)
+		if not r then return end
+		for _, e in ipairs(r.list) do
+			local id, per = e[1], e[2]
+			local need = per * n
+			local row = { id = id, need = need, have = M.InBags(id), price = M.Price(id), depth = depth }
+			rows[#rows + 1] = row
+			local sub = "i" .. id
+			local sr = depth < 5 and not seen[sub] and M.Get(sub)
+			if sr and canCraft(sub) then
+				row.made = sr.made
+				row.crafts = math.ceil(math.max(0, need - row.have) / sr.made)
+				if row.crafts > 0 then
+					seen[sub] = true
+					Walk(sub, row.crafts, depth + 1, seen)
+					seen[sub] = nil
+				end
+			else
+				raw[id] = (raw[id] or 0) + need
+			end
+		end
+	end
+	Walk(key, math.max(1, crafts or 1), 0, { [key] = true })
+	return rows, raw
+end

@@ -67,7 +67,7 @@ function U.Item(id)
 		local n, q = U.SavedName(id)
 		if n then name, quality = n, q end
 	end
-	if not name and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+	if not name then PalTip.Ask(id) end
 	if not icon and U.GetItemInfoInstant then icon = select(5, U.GetItemInfoInstant(id)) end
 	return name or ("item " .. id), quality or 1, icon or 134400, name ~= nil
 end

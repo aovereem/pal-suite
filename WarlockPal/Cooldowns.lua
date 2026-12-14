@@ -163,7 +163,7 @@ end
 ns.Shell:AddPage({
 	key = "cooldowns", label = "Cooldown bar", tool = true, order = 76,
 	short = "row of icons for Death Coil, Howl, Shadow Ward...",
-	desc = "A row of icons for your longer cooldowns, each with a swipe and its time left. Drag the row (when frames are unlocked) to move it.",
+	desc = "Your longer cooldowns as a row of icons with time left. Unlock frames to drag it.",
 	build = function(f, ui)
 		local x, y = 8, -60
 		ui.Check(f, "Show the cooldown bar", x, y, function() return db().show end, function(v) db().show = v end)
@@ -185,6 +185,6 @@ ns.Shell:AddPage({
 				function() return Wanted(def) end, function(v) db().spells[def.key] = v end)
 		end
 		y = y - math.ceil(#M.LIST / 2) * 26 - 8
-		ui.Note(f, "Only spells you know show up. In a fight the game can hide cooldowns from addons; the bar then counts from your cast.", x, y, 440)
+		ui.Note(f, "Only spells you know show up. If the game hides cooldowns in combat, it counts from your cast.", x, y, 440)
 	end,
 })

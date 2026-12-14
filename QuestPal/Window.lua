@@ -19,12 +19,14 @@ local function Star(id) return ns.Rewards.LeadsToPick(id) and "|cffffd200*|r " o
 local function Tag(id)
 	if not C.Get(id) then return "|cff999999?|r" end
 	local s = C.Summary(id)
-	if s.more == 0 then return Star(id) .. "|cffff5555dead end|r" end
-	return Star(id) .. ("|cff55ff55+%d|r"):format(s.more)
+	local inst = C.InstancesAhead(id)[1]
+	local icon = inst and (C.InstanceIcon(inst.kind, 12) .. " ") or ""
+	if s.more == 0 then return Star(id) .. icon .. "|cffff5555no follow-up|r" end
+	return Star(id) .. icon .. ("|cff55ff55+%d more|r"):format(s.more)
 end
 
-local MARK = { done = "|cff808080done|r", log = "|cffffd200in log|r", ready = "|cff55ff55take it|r",
-	level = "|cffffaa33lvl %d|r", locked = "|cff999999locked|r", skipped = "|cff808080skipped|r", profession = "|cff99ccffprofession|r" }
+local MARK = { done = "|cff808080done|r", log = "|cffffd200in log|r", ready = "|cff55ff55available|r",
+	level = "|cffffaa33level %d|r", locked = "|cff999999needs quest|r", skipped = "|cff808080unavailable|r", profession = "|cff99ccffprofession|r" }
 
 local function StatusTag(id)
 	local st, d = C.Status(id)
@@ -38,18 +40,20 @@ local function Label(id, fallback)
 	return ("[%s] %s"):format(lvl, q and q.name or fallback or ("quest " .. id))
 end
 
-local TABS = { { key = "next", text = "What's next" }, { key = "log", text = "Quest log" }, { key = "rewards", text = "Rewards" }, { key = "zones", text = "Progress" }, { key = "route", text = "Turn-ins" } }
+local TABS = { { key = "next", text = "What's next" }, { key = "log", text = "Quest log" }, { key = "rewards", text = "Rewards" }, { key = "zones", text = "Progress" }, { key = "route", text = "Turn-ins" }, { key = "dungeons", text = "Dungeons" } }
 
 local QCOLOR = { [0] = "|cff9d9d9d", [1] = "|cffffffff", [2] = "|cff1eff00", [3] = "|cff0070dd", [4] = "|cffa335ee", [5] = "|cffff8000" }
 local function ItemRow(r, prefix)
 	local name, _, quality = ns.Rewards.Info(r.item)
 	local label = (QCOLOR[quality or 1] or "|cffffffff") .. (name or ("item " .. r.item)) .. "|r"
 	local tag
-	if not r.quest then tag = "|cff808080no quest known|r"
+	if not r.quest then tag = "|cff808080no quest found|r"
 	elseif C.IsDone(r.quest) then tag = "|cff808080done|r"
 	elseif r.steps == nil then tag = Label(r.quest):gsub("^%[%d+%] ", "")
-	elseif r.steps == 0 then tag = "|cff55ff55this quest|r"
-	else tag = ("|cffccccccafter %d more|r"):format(r.steps) end
+	elseif r.steps == 0 then
+		local st = C.Status(r.quest)
+		tag = st == "log" and "|cffffd200in log|r" or st == "ready" and "|cff55ff55available|r" or "|cffccccccneeds quest|r"
+	else tag = ("|cffccccccafter %d quest%s|r"):format(r.steps, r.steps == 1 and "" or "s") end
 	return { item = r.item, id = r.from or r.quest, rewardQuest = r.quest, steps = r.steps, label = label, tag = tag }
 end
 
@@ -89,8 +93,62 @@ local function Entries()
 	end
 	local tab = win.tab
 	if tab == "log" then
-		for _, e in ipairs(C.ScanLog()) do out[#out + 1] = { id = e.id, label = Label(e.id, e.title), tag = Tag(e.id) } end
-		win.listTitle:SetText("Your quest log: where each one leads")
+		local sort = ns.db.settings.logSort or "area"
+		local SORTS = { area = "zone", level = "level", leads = "longest chain" }
+		win.listTitle:SetText("Your quest log")
+		win.sortBtn:SetText("Sort: " .. (SORTS[sort] or sort):gsub("^%l", string.upper))
+		local rows = {}
+		for _, e in ipairs(C.ScanLog()) do
+			local q = C.Get(e.id)
+			local complete = C_QuestLog and C_QuestLog.IsComplete and C_QuestLog.IsComplete(e.id) or false
+			-- where it takes place; once it's done, where you hand it in
+			local area
+			if complete then local w = q and ns.Cards.Spots(e.id)[1]; area = w and w.role == "turnin" and w.zone end
+			area = area or (q and ns.Cards.QuestZone(e.id)) or e.header or "Somewhere else"
+			local more = q and C.Summary(e.id).more or 0
+			rows[#rows + 1] = { id = e.id, label = Label(e.id, e.title), tag = complete and "|cff55ff55turn in|r" or Tag(e.id),
+				area = area, level = (q and q.level) or e.level or 0, complete = complete, more = more, name = (q and q.name) or e.title or "" }
+		end
+		local function byLevel(a, b)
+			if a.complete ~= b.complete then return a.complete end
+			if a.level ~= b.level then return a.level < b.level end
+			return a.name < b.name
+		end
+		if sort == "level" then
+			table.sort(rows, function(a, b) if a.level ~= b.level then return a.level < b.level end return a.name < b.name end)
+			for _, r in ipairs(rows) do out[#out + 1] = r end
+			return out
+		elseif sort == "leads" then
+			table.sort(rows, function(a, b) if a.more ~= b.more then return a.more > b.more end return byLevel(a, b) end)
+			for _, r in ipairs(rows) do out[#out + 1] = r end
+			return out
+		end
+		-- by area: where you go next for each quest (its mobs, or the turn-in
+		-- once it's done); your zone first, then the busiest areas
+		local here = ns.Guide.CurrentZone()
+		local groups, order = {}, {}
+		for _, r in ipairs(rows) do
+			local g = groups[r.area]
+			if not g then g = { name = r.area, list = {}, ready = 0 }; groups[r.area] = g; order[#order + 1] = g end
+			g.list[#g.list + 1] = r
+			if r.complete then g.ready = g.ready + 1 end
+		end
+		table.sort(order, function(a, b)
+			if (a.name == here) ~= (b.name == here) then return a.name == here end
+			if #a.list ~= #b.list then return #a.list > #b.list end
+			return a.name < b.name
+		end)
+		for _, g in ipairs(order) do
+			table.sort(g.list, byLevel)
+			local key = "log:" .. g.name
+			local open = not win.collapsed[key]
+			out[#out + 1] = { header = true, zone = key, toggle = "collapse",
+				label = (open and "- " or "+ ") .. g.name .. (g.name == here and " |cff55ff55(you're here)|r" or ""),
+				tag = g.ready > 0 and ("|cff55ff55%d to turn in|r"):format(g.ready) or ("|cffcccccc%d|r"):format(#g.list) }
+			if open then
+				for _, r in ipairs(g.list) do r.label = "   " .. r.label; out[#out + 1] = r end
+			end
+		end
 		return out
 	end
 	local scan = ns.Guide.Scan()
@@ -98,25 +156,28 @@ local function Entries()
 		local plan = ns.Route.Plan()
 		local R = ns.Route
 		if #plan.stops == 0 then
-			win.listTitle:SetText("Nothing to hand in yet")
-			out[#out + 1] = { label = "|cff999999Finish a quest and it shows up here with the best way to hand it in.|r" }
+			win.listTitle:SetText("Nothing to turn in yet")
+			out[#out + 1] = { label = "|cff999999Complete a quest and it shows up here with the quickest way to turn it in.|r" }
 		else
 			win.listTitle:SetText(plan.seconds and ("%d stop%s, about %s%s"):format(#plan.stops, #plan.stops == 1 and "" or "s", R.Time(plan.seconds),
 				(plan.copper or 0) > 0 and (", " .. R.Money(plan.copper) .. " in fares") or "") or ("%d stops"):format(#plan.stops))
 			out[#out + 1] = { action = "pin", label = "|cff55ff55> Pin the first stop on my map|r" }
 			if R.NotePalReady() then out[#out + 1] = { action = "notepal", label = "|cff55ff55> Copy this route to NotePal|r" } end
-			if plan.noPosition then out[#out + 1] = { label = "|cffffaa33Can't see where you are here, so this isn't in order.|r" } end
+			if plan.noPosition then out[#out + 1] = { label = "|cffffaa33Your position is hidden here, so stops aren't in order.|r" } end
 			for i, s in ipairs(plan.stops) do
 				local leg = plan.legs[i]
 				if leg then out[#out + 1] = { label = "|cff99ccff" .. R.LegText(leg, s) .. "|r" } end
 				out[#out + 1] = { header = true, label = ("%d. %s"):format(i, s.name), tag = ("|cffcccccc%s %d, %d|r"):format(s.zone or "?", math.floor(s.mx + 0.5), math.floor(s.my + 0.5)), stop = s }
-				for _, id in ipairs(s.turnIn) do out[#out + 1] = { id = id, label = "   Turn in " .. C.Get(id).name, tag = "|cff55ff55done|r" } end
-				for _, id in ipairs(s.pickUp) do out[#out + 1] = { id = id, label = "   |cffccccccPick up " .. C.Get(id).name .. "|r", tag = Tag(id) } end
+				for _, id in ipairs(s.turnIn) do out[#out + 1] = { id = id, label = "   Turn in " .. C.Get(id).name, tag = "|cff55ff55complete|r" } end
+				for _, id in ipairs(s.pickUp) do
+					local from = s.pickFrom and s.pickFrom[id]
+					out[#out + 1] = { id = id, label = "   |cffccccccAccept " .. C.Get(id).name .. (from and (" (" .. from .. ")") or "") .. "|r", tag = Tag(id) }
+				end
 			end
 		end
 		for _, id in ipairs(plan.unknown or {}) do
 			local q = C.Get(id)
-			out[#out + 1] = { id = id, label = "|cff999999" .. (q and q.name or ("quest " .. id)) .. "|r", tag = "|cff999999where?|r" }
+			out[#out + 1] = { id = id, label = "|cff999999" .. (q and q.name or ("quest " .. id)) .. "|r", tag = "|cff999999giver unknown|r" }
 		end
 		state.plan = plan
 		return out
@@ -124,7 +185,7 @@ local function Entries()
 	if tab == "rewards" then
 		local picks = ns.Rewards.Picks()
 		if #picks > 0 then
-			out[#out + 1] = { header = true, label = "Your picks", tag = "|cffccccccclick the star to drop|r" }
+			out[#out + 1] = { header = true, label = "Starred rewards", tag = "|cffccccccclick a star to unstar|r" }
 			for _, p in ipairs(picks) do out[#out + 1] = ItemRow(p) end
 		end
 		local zones = RewardZones(scan)
@@ -142,14 +203,74 @@ local function Entries()
 	if tab == "next" then
 		local order, here = ns.Guide.ZoneOrder(scan, true)
 		for _, z in ipairs(order) do
-			out[#out + 1] = { header = true, zone = z.name, label = z.name .. (z.name == here and " |cff99ccff(you are here)|r" or ""),
+			out[#out + 1] = { header = true, zone = z.name, label = z.name .. (z.name == here and " |cff55ff55(you're here)|r" or ""),
 				tag = ("|cffccccccdone %d/%d|r"):format(z.done, z.total) }
 			for _, id in ipairs(z.ready) do out[#out + 1] = { id = id, label = Label(id), tag = Tag(id) } end
 			for _, id in ipairs(z.soon) do out[#out + 1] = { id = id, label = "|cff999999" .. Label(id) .. "|r", tag = StatusTag(id) } end
 		end
 		local done = C.CompletedCount()
-		win.listTitle:SetText(("%d quest%s you can pick up now%s"):format(scan.readyCount, scan.readyCount == 1 and "" or "s",
-			done and (" |cff999999(%d done in total)|r"):format(done) or ""))
+		win.listTitle:SetText(("%d quest%s available now%s"):format(scan.readyCount, scan.readyCount == 1 and "" or "s",
+			done and (" |cff999999(%d completed)|r"):format(done) or ""))
+		return out
+	end
+	if tab == "dungeons" then
+		local list = ns.Dungeons.List()
+		for i, d in ipairs(list) do
+			local key = "dg:" .. d.name
+			if win.expanded[key] == nil and i == 1 then win.expanded[key] = true end
+			local open = win.expanded[key]
+			local range = d.minLevel and d.maxLevel and (d.minLevel == d.maxLevel and (" " .. d.maxLevel) or (" %d-%d"):format(d.minLevel, d.maxLevel)) or ""
+			local can = #d.log + #d.ready
+			out[#out + 1] = { header = true, zone = key, toggle = true,
+				label = (open and "- " or "+ ") .. C.InstanceIcon(d.kind, 12) .. " " .. d.name .. " |cff999999" .. range .. "|r",
+				tag = can > 0 and ("|cff55ff55%d available|r"):format(can) or ("|cff999999%d later|r"):format(#d.locked + #d.level) }
+			if open then
+				-- each quest you can do now, with the locked quests it opens
+				-- listed under it ("then: ..."), so you can see what leads where
+				local under, rest = {}, {}
+				for _, l in ipairs(d.locked) do
+					if l.first then under[l.first] = under[l.first] or {}; table.insert(under[l.first], l.id)
+					else rest[#rest + 1] = l.id end
+				end
+				local listed = {}
+				local function Children(id)
+					for _, c in ipairs(under[id] or {}) do
+						out[#out + 1] = { id = c, label = "        |cff999999then|r |cffcccccc" .. Label(c) .. "|r", tag = "|cff999999later|r",
+							tip = ("Available after %s and the quests after it."):format(C.Get(id).name) }
+					end
+				end
+				for _, id in ipairs(d.log) do
+					listed[id] = true
+					out[#out + 1] = { id = id, route = id, label = "   " .. Label(id), tag = "|cffffd200in log|r" }
+					Children(id)
+				end
+				for _, id in ipairs(d.ready) do
+					listed[id] = true
+					out[#out + 1] = { id = id, route = id, label = "   " .. Label(id), tag = "|cff55ff55available|r",
+						tip = "Quest giver: " .. C.WhereText(id):gsub("^From ", "") }
+					Children(id)
+				end
+				-- chains that start with a quest outside this dungeon
+				local starts = {}
+				for first in pairs(under) do if not listed[first] then starts[#starts + 1] = first end end
+				table.sort(starts, function(x, y) return (C.Get(x).level or 0) < (C.Get(y).level or 0) end)
+				for _, first in ipairs(starts) do
+					local inLog = C.InLog(first)
+					out[#out + 1] = { id = first, route = (not inLog) and first or nil, label = "   |cff66ccffStart with|r " .. Label(first),
+						tag = inLog and "|cffffd200in log|r" or "|cff55ff55available|r",
+						tip = inLog and "This quest in your log leads to the dungeon quests listed under it." or ("Accept this quest to unlock the dungeon quests listed under it. " .. C.WhereText(first)) }
+					Children(first)
+				end
+				for _, id in ipairs(rest) do
+					out[#out + 1] = { id = id, label = "   |cff999999" .. Label(id) .. "|r", tag = "|cff999999needs quest|r", tip = "Requires earlier quests that aren't available to you yet." }
+				end
+				for _, id in ipairs(d.level) do
+					out[#out + 1] = { id = id, label = "   |cff999999" .. Label(id) .. "|r", tag = StatusTag(id) }
+				end
+			end
+		end
+		if #list == 0 then out[#out + 1] = { label = "|cff999999No dungeon quests left near your level.|r" } end
+		win.listTitle:SetText("Dungeon quests |cff999999(Alt+click: go to the quest giver)|r")
 		return out
 	end
 	-- zones: progress per zone; click a zone to list its quests
@@ -172,7 +293,7 @@ local function Entries()
 			end
 		end
 	end
-	win.listTitle:SetText(("Quests you've done: %d of %d you can get |cff999999(click a zone)|r"):format(done, total))
+	win.listTitle:SetText(("Quests completed: %d of %d |cff999999(click a zone)|r"):format(done, total))
 	return out
 end
 
@@ -215,8 +336,8 @@ local function RefreshList()
 			end)
 			b.star:SetScript("OnEnter", function(self)
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:SetText("Pick this reward", 1, 1, 1)
-				GameTooltip:AddLine("Starred items go in Your picks. Quests that lead to them get a * in every list, and QuestPal tells you when a quest giver offers one.", nil, nil, nil, true)
+				GameTooltip:SetText("Star this reward", 1, 1, 1)
+				GameTooltip:AddLine("Starred rewards are listed at the top. Quests that lead to them get a * in every list, and QuestPal tells you when a quest giver offers one.", nil, nil, nil, true)
 				GameTooltip:Show()
 			end)
 			b.star:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -239,6 +360,12 @@ local function RefreshList()
 				elseif self.entry and self.entry.stop then
 					local s = self.entry.stop
 					U.Guard("the map pin", ns.Guide.PinAt, s.mapID, s.mx, s.my, ns.Route.StopText(s))
+				elseif self.entry and self.entry.route and IsAltKeyDown and IsAltKeyDown() then
+					U.Guard("routing", ns.Dungeons.RouteTo, self.entry.route)
+					if self.id then Pick(self.id) end
+				elseif self.entry and self.entry.toggle == "collapse" then
+					win.collapsed[self.entry.zone] = not win.collapsed[self.entry.zone] or nil
+					U.Guard("the QuestPal list", RefreshList)
 				elseif self.entry and self.entry.toggle then
 					win.expanded[self.entry.zone] = not win.expanded[self.entry.zone] or nil
 					U.Guard("the QuestPal list", RefreshList)
@@ -257,7 +384,7 @@ local function RefreshList()
 						if e.steps and e.steps > 0 and self.id and C.Get(self.id) then
 							GameTooltip:AddLine(("Start with %s, then %d more quest%s."):format(C.Get(self.id).name, e.steps, e.steps == 1 and "" or "s"), 0.8, 0.8, 0.8, true)
 						end
-						GameTooltip:AddLine("Some quests let you pick one of their rewards.", 0.6, 0.6, 0.6, true)
+						GameTooltip:AddLine("Some quests let you choose one reward.", 0.6, 0.6, 0.6, true)
 					end
 					GameTooltip:Show()
 					return
@@ -266,7 +393,10 @@ local function RefreshList()
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 				GameTooltip:SetText(C.Get(self.id) and C.Get(self.id).name or "?", 1, 0.82, 0)
 				GameTooltip:AddLine(ns.View.StatusText(self.id), 1, 1, 1, true)
+				if self.entry and self.entry.tip then GameTooltip:AddLine(self.entry.tip, 1, 0.82, 0, true) end
+				if self.entry and self.entry.route then GameTooltip:AddLine("Alt+click: go to the quest giver" .. (rawget(_G, "MapPalAPI") and " (MapPal route)" or " (map pin)"), 0.6, 0.8, 1) end
 				GameTooltip:Show()
+				U.Guard("the picture", ns.Cards.Tip, self.id)
 			end)
 			b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 			win.buttons[i] = b
@@ -297,6 +427,7 @@ local function RefreshList()
 	win:SelectTab(win.tab)
 	local zs = win.tab == "rewards" and (win.search:GetText() or "") == ""
 	win.prevZone:SetShown(zs); win.nextZone:SetShown(zs)
+	win.sortBtn:SetShown(win.tab == "log" and (win.search:GetText() or "") == "")
 	return list
 end
 
@@ -327,6 +458,28 @@ local function Build()
 	gear:SetScript("OnClick", function(self) ns.Minimap.ToggleMenu(self) end)
 
 	f.expanded = {}
+	f.collapsed = {}
+	-- sort button for the Quest log tab: area / level / where it leads
+	f.sortBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	f.sortBtn:SetSize(130, 18)
+	f.sortBtn:SetPoint("TOPLEFT", LIST_W - 136, -53)
+	f.sortBtn:SetText("Sort")
+	f.sortBtn:SetScript("OnClick", function()
+		local nxt = { area = "level", level = "leads", leads = "area" }
+		ns.db.settings.logSort = nxt[ns.db.settings.logSort or "area"] or "area"
+		U.Guard("the QuestPal list", RefreshList)
+	end)
+	f.sortBtn:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText("Sort your quest log", 1, 1, 1)
+		GameTooltip:AddLine("Click to switch between:", nil, nil, nil, true)
+		GameTooltip:AddLine("Zone: grouped by where you go next for each quest, your zone first.", 1, 1, 1, true)
+		GameTooltip:AddLine("Level: lowest first.", 1, 1, 1, true)
+		GameTooltip:AddLine("Longest chain: quests with the most follow-ups first.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.sortBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	f.sortBtn:Hide()
 	for i, dir in ipairs({ -1, 1 }) do
 		local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 		b:SetSize(22, 18)
@@ -348,7 +501,7 @@ local function Build()
 	f.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 	local hint = f.search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	hint:SetPoint("LEFT", 4, 0)
-	hint:SetText("Search any quest by name")
+	hint:SetText("Search quests by name")
 	f.search:HookScript("OnTextChanged", function(self) hint:SetShown(self:GetText() == "") end)
 	f.search:HookScript("OnEditFocusGained", function() hint:Hide() end)
 	f.search:HookScript("OnEditFocusLost", function(self) hint:SetShown(self:GetText() == "") end)
@@ -377,7 +530,7 @@ local function Build()
 	local right = CreateFrame("Frame", nil, f)
 	right:SetPoint("TOPLEFT", LIST_W + 6, -28)
 	right:SetPoint("BOTTOMRIGHT", -6, 6)
-	f.view = V.Create(right)
+	f.view = V.Create(right, { cards = true })
 
 	f:Hide()
 	return f

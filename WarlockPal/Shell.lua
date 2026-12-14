@@ -99,10 +99,12 @@ function ui.Label(parent, text, template)
 	return fs
 end
 
+-- Gold like every Pal's headings (the Pal kit); the class colour stays on
+-- the class's own on-screen pieces.
 function ui.Header(parent, text, x, y)
 	local fs = ui.Label(parent, text, "GameFontNormalLarge")
 	fs:SetPoint("TOPLEFT", x, y)
-	fs:SetTextColor(Color())
+	fs:SetTextColor(1, 0.82, 0)
 	return fs
 end
 
@@ -111,7 +113,7 @@ function ui.Note(parent, text, x, y, width)
 	local fs = ui.Label(parent, text, "GameFontHighlightSmall")
 	fs:SetPoint("TOPLEFT", x, y)
 	fs:SetWidth(width or 400)
-	fs:SetTextColor(0.75, 0.75, 0.75)
+	fs:SetTextColor(0.62, 0.62, 0.62)
 	return fs
 end
 
@@ -160,20 +162,27 @@ function ui.Button(parent, text, width, onClick)
 end
 
 -- A number box. get() -> number, set(number).
+-- The number typed in a box ("0,5" works too). gsub returns two values, so
+-- only its first may reach tonumber (the second would be read as a base).
+local function ReadNumber(box)
+	local text = (box:GetText() or ""):gsub(",", ".")
+	return tonumber(text)
+end
+
 function ui.NumberBox(parent, width, get, set)
 	local e = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
 	e:SetSize(width, 20)
 	e:SetAutoFocus(false)
 	e:SetJustifyH("CENTER")
 	local function commit(self)
-		local v = tonumber((self:GetText() or ""):gsub(",", "."))
+		local v = ReadNumber(self)
 		if v then set(v) end
 		self:ClearFocus()
 		ui.Refresh()
 	end
 	e:SetScript("OnEnterPressed", commit)
 	e:SetScript("OnEditFocusLost", function(self)
-		local v = tonumber((self:GetText() or ""):gsub(",", "."))
+		local v = ReadNumber(self)
 		if v and v ~= get() then commit(self) else self:SetText(("%g"):format(get())) end
 	end)
 	e:SetScript("OnEscapePressed", function(self)
@@ -236,7 +245,7 @@ end
 -- The window
 ---------------------------------------------------------------------------
 
-local W, H, SIDE = 680, 660, 170
+local W, H, SIDE = 680, 690, 170
 local rows = {}
 
 local function ShowPage(key)
@@ -252,7 +261,7 @@ local function ShowPage(key)
 	end
 	if not page.pane then
 		local pane = CreateFrame("Frame", nil, frame)
-		pane:SetPoint("TOPLEFT", SIDE + 14, -44)
+		pane:SetPoint("TOPLEFT", SIDE + 18, -30)
 		pane:SetPoint("BOTTOMRIGHT", -14, 44)
 		page.pane = pane
 		page.body = CreateFrame("Frame", nil, pane)
@@ -287,7 +296,7 @@ local function BuildRow(parent, page, i)
 	row:SetPoint("TOPLEFT", 4, -6 - (i - 1) * 28)
 	row.sel = row:CreateTexture(nil, "BACKGROUND")
 	row.sel:SetAllPoints()
-	row.sel:SetColorTexture(1, 1, 1, 0.12)
+	row.sel:SetColorTexture(1, 0.82, 0, 0.15)
 	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	row.text = ui.Label(row, page.label, "GameFontNormal")
 	row.text:SetPoint("LEFT", 30, 0)
@@ -313,7 +322,25 @@ local function BuildRow(parent, page, i)
 end
 
 local function Build()
-	local f = CreateFrame("Frame", cfg.name .. "Options", UIParent, "BackdropTemplate")
+	-- the game's framed window with the class icon as its round portrait
+	-- (the Pal kit); a dialog box if this game version lacks the template
+	local name = cfg.name .. "Options"
+	local ok, f = pcall(CreateFrame, "Frame", name, UIParent, "ButtonFrameTemplate")
+	local framed = ok and f
+	if not framed then
+		f = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
+		if f.SetBackdrop then
+			f:SetBackdrop({
+				bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+				edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+				tile = true, tileSize = 32, edgeSize = 32,
+				insets = { left = 11, right = 12, top = 12, bottom = 11 },
+			})
+		end
+	else
+		if ButtonFrameTemplate_HideButtonBar then pcall(ButtonFrameTemplate_HideButtonBar, f) end
+		if type(rawget(f, "Inset")) == "table" then f.Inset:Hide() end
+	end
 	f:SetSize(W, H)
 	f:SetPoint("CENTER")
 	f:SetFrameStrata("DIALOG")
@@ -322,44 +349,46 @@ local function Build()
 	f:EnableMouse(true)
 	f:SetClampedToScreen(true)
 	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	if f.SetBackdrop then
-		f:SetBackdrop({
-			bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-			edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-			tile = true, tileSize = 32, edgeSize = 32,
-			insets = { left = 11, right = 12, top = 12, bottom = 11 },
-		})
-	end
+	-- PalKit's safe move when present (it skips frames the game locks in combat)
+	f:SetScript("OnDragStart", function(self)
+		if ns.Kit and ns.Kit.BeginMove then ns.Kit.BeginMove(self) else self:StartMoving() end
+	end)
+	f:SetScript("OnDragStop", function(self)
+		if ns.Kit and ns.Kit.EndMove then ns.Kit.EndMove(self) else self:StopMovingOrSizing() end
+	end)
 	frame = f
 
-	local icon = f:CreateTexture(nil, "ARTWORK")
-	icon:SetSize(22, 22)
-	icon:SetPoint("TOPLEFT", 18, -14)
-	icon:SetTexture(cfg.icon)
-	local title = ui.Label(f, cfg.name, "GameFontNormalLarge")
-	title:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-	title:SetTextColor(Color())
-	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-	close:SetPoint("TOPRIGHT", -6, -6)
-
-	-- tool list
-	local side = CreateFrame("Frame", nil, f, "BackdropTemplate")
-	side:SetPoint("TOPLEFT", 14, -42)
-	side:SetPoint("BOTTOMLEFT", 14, 44)
-	side:SetWidth(SIDE)
-	if side.SetBackdrop then
-		side:SetBackdrop({
-			bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-			tile = true, tileSize = 16, edgeSize = 12,
-			insets = { left = 3, right = 3, top = 3, bottom = 3 },
-		})
-		side:SetBackdropColor(0, 0, 0, 0.5)
-		local r, g, b = Color()
-		side:SetBackdropBorderColor(r, g, b, 0.6)
+	local title = ui.Label(f, cfg.name, "GameFontNormal")
+	title:SetTextColor(1, 0.82, 0)
+	if framed then
+		title:SetPoint("TOP", 0, -5)
+		if ns.Kit and ns.Kit.Portrait then ns.Kit.Portrait(f, cfg.icon) end
+	else
+		local icon = f:CreateTexture(nil, "ARTWORK")
+		icon:SetSize(22, 22)
+		icon:SetPoint("TOPLEFT", 18, -14)
+		icon:SetTexture(cfg.icon)
+		title:SetPoint("LEFT", icon, "RIGHT", 6, 0)
 	end
+	-- closes in combat too (the game's own X goes through HideUIPanel)
+	local close = rawget(f, "CloseButton") or _G[name .. "CloseButton"]
+	if type(close) ~= "table" then
+		close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+		close:SetPoint("TOPRIGHT", -6, -6)
+	end
+	if ns.Kit and ns.Kit.CloseButton then ns.Kit.CloseButton(close, f)
+	else close:SetScript("OnClick", function() f:Hide() end) end
+
+	-- tool list in a grey sunken panel, under the portrait
+	local side
+	if ns.Kit and ns.Kit.Inset then
+		side = ns.Kit.Inset(f)
+	else
+		side = CreateFrame("Frame", nil, f)
+	end
+	side:SetPoint("TOPLEFT", 12, -66)
+	side:SetPoint("BOTTOMLEFT", 12, 44)
+	side:SetWidth(SIDE)
 	for i, page in ipairs(Shell.pages) do BuildRow(side, page, i) end
 
 	-- reload bar

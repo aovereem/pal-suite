@@ -26,9 +26,12 @@ function C.Get(id)
 	q = { id = id, name = r[1], level = r[2], minLevel = r[3], races = r[4], classes = r[5], next = r[6],
 		xp = r[7], items = r[8], rep = rep, repeatable = fl % 2 == 1, breadcrumb = math.floor(fl / 2) % 2 == 1,
 		event = math.floor(fl / 4) % 2 == 1, skill = math.floor(fl / 8) % 2 == 1,
+		dungeon = math.floor(fl / 16) % 2 == 1, raid = math.floor(fl / 32) % 2 == 1,
 		preAll = r[11] or {}, preOne = r[12] or {}, excl = r[13] or {}, nextInChain = r[14] or 0,
 		breadcrumbFor = r[15] or 0, parent = r[16] or 0, npc = r[17] or 0, obj = r[18] or 0, item = r[19] or 0,
 		zoneSort = r[20] or 0, minRep = r[21] or {}, finNpc = r[22] or 0, finObj = r[23] or 0 }
+	-- crafting orders (Craftsman's Writs from writ items): not quests to plan around
+	q.order = q.zoneSort == 16941 or q.name:find("^Craftsman's Writ") ~= nil
 	cache[id] = q
 	return q
 end
@@ -109,12 +112,13 @@ end
 local function ZoneInfo(areaID)
 	if not areaID or areaID <= 0 then return nil, nil end
 	local z = ns.zones and ns.zones[areaID]
-	if z then return z[2], (z[1] and z[1] > 0) and z[1] or nil end
+	if z and z[2] ~= "" then return z[2], (z[1] and z[1] > 0) and z[1] or nil end
+	local mapID = z and z[1] and z[1] > 0 and z[1] or nil
 	if C_Map and C_Map.GetAreaInfo then
 		local ok, name = pcall(C_Map.GetAreaInfo, areaID)
-		if ok and name and name ~= "" then return name, nil end
+		if ok and name and name ~= "" then return name, mapID end
 	end
-	return nil, nil
+	return nil, mapID
 end
 C.ZoneInfo = ZoneInfo
 
@@ -138,14 +142,14 @@ end
 -- One line saying where to pick a quest up.
 function C.WhereText(id)
 	local w = C.Where(id)
-	if not w then return "Where it starts isn't known." end
+	if not w then return "Quest giver unknown." end
 	if w.kind == "item" then
 		local name = GetItemInfo and GetItemInfo(w.itemID)
 		return ("Starts from an item%s%s."):format(name and (" (" .. name .. ")") or "", w.zone and (" found in " .. w.zone) or "")
 	end
 	local at = w.zone or "unknown zone"
 	if w.x then at = ("%s %d, %d"):format(at, math.floor(w.x + 0.5), math.floor(w.y + 0.5)) end
-	return ("%s %s, %s"):format(w.kind == "npc" and "From" or "Starts at", w.name, at)
+	return ("%s %s, %s"):format(w.kind == "npc" and "Quest giver:" or "Starts at", w.name, at)
 end
 
 ---------------------------------------------------------------------------
@@ -167,6 +171,7 @@ function C.Status(id, level)
 	if C.IsDone(id) then return "done" end
 	if inLog[id] then return "log" end
 	if q.repeatable then return "repeatable" end
+	if q.order then return "order" end
 	if q.nextInChain > 0 and (C.IsDone(q.nextInChain) or inLog[q.nextInChain]) then return "skipped" end
 	if q.breadcrumbFor > 0 and (C.IsDone(q.breadcrumbFor) or inLog[q.breadcrumbFor]) then return "skipped" end
 	if anyDoneOrLog(q.excl) then return "skipped" end
@@ -216,19 +221,23 @@ function C.ScanLog()
 	local list = {}
 	local n = GetNumQuestLogEntries and GetNumQuestLogEntries()
 	if n and GetQuestLogTitle then
+		local head
 		for i = 1, n do
 			local title, level, _, isHeader, _, _, _, id = GetQuestLogTitle(i)
-			if not isHeader and id and id > 0 then
+			if isHeader then head = title
+			elseif id and id > 0 then
 				inLog[id] = true
-				list[#list + 1] = { id = id, title = title, level = level, index = i }
+				list[#list + 1] = { id = id, title = title, level = level, index = i, header = head }
 			end
 		end
 	elseif C_QuestLog and C_QuestLog.GetNumQuestLogEntries then
+		local head
 		for i = 1, C_QuestLog.GetNumQuestLogEntries() do
 			local info = C_QuestLog.GetInfo(i)
-			if info and not info.isHeader and info.questID and info.questID > 0 then
+			if info and info.isHeader then head = info.title
+			elseif info and info.questID and info.questID > 0 then
 				inLog[info.questID] = true
-				list[#list + 1] = { id = info.questID, title = info.title, level = info.level, index = i }
+				list[#list + 1] = { id = info.questID, title = info.title, level = info.level, index = i, header = head }
 			end
 		end
 	end
@@ -343,4 +352,179 @@ function C.ChainRewards(id)
 		steps = steps + 1
 	end
 	return out
+end
+
+-- Dungeons and raids: a quest is one when its zone is an instance.
+-- Returns the instance name and "dungeon" / "raid", or nil.
+function C.Instance(id)
+	local q = C.Get(id)
+	if not q or not (q.dungeon or q.raid) then return nil end
+	local name = C.ZoneInfo(q.zoneSort)
+	return name or "a dungeon", q.raid and "raid" or "dungeon"
+end
+
+-- Every dungeon or raid this quest or the quests after it send you into,
+-- nearest first: { {name=, kind=, quest=, steps=} } (one entry per instance).
+-- Quests already done are skipped.
+function C.InstancesAhead(id)
+	local out, seenName, seen, frontier, steps = {}, {}, { [id] = true }, { id }, 0
+	while #frontier > 0 and steps < 30 do
+		local nextF = {}
+		for _, cur in ipairs(frontier) do
+			if not C.IsDone(cur) then
+				local name, kind = C.Instance(cur)
+				if name and not seenName[name] then
+					seenName[name] = true
+					out[#out + 1] = { name = name, kind = kind, quest = cur, steps = steps }
+				end
+			end
+			for _, n in ipairs(C.Next(cur)) do
+				if not seen[n] then seen[n] = true; nextF[#nextF + 1] = n end
+			end
+		end
+		frontier = nextF
+		steps = steps + 1
+	end
+	return out
+end
+
+-- The swirl icon the game uses for dungeon quests, as inline text.
+local icons = {}
+function C.InstanceIcon(kind, size)
+	size = size or 14
+	local key = (kind or "dungeon") .. size
+	if icons[key] then return icons[key] end
+	local atlas = kind == "raid" and "questlog-questtypeicon-raid" or "questlog-questtypeicon-dungeon"
+	local has = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+	if has then
+		icons[key] = ("|A:%s:%d:%d|a"):format(atlas, size, size)
+	else
+		icons[key] = ("|TInterface\\Icons\\Spell_Arcane_PortalOrgrimmar:%d:%d|t"):format(size, size)
+	end
+	return icons[key]
+end
+
+-- Short text: "<icon> Wailing Caverns" for the nearest instance ahead, or nil.
+function C.InstanceTag(id)
+	local list = C.InstancesAhead(id)
+	local first = list[1]
+	if not first then return nil end
+	return C.InstanceIcon(first.kind) .. " " .. first.name .. (#list > 1 and (" +" .. (#list - 1)) or "")
+end
+
+---------------------------------------------------------------------------
+-- What the quest is: for quests in your log, the game's own text and live
+-- objective progress; otherwise the objective line from QuestPal's data.
+---------------------------------------------------------------------------
+local textCache = {}
+local function Tokens(s)
+	if not s or s == "" then return s end
+	local name = UnitName and UnitName("player") or "you"
+	local race = UnitRace and UnitRace("player") or ""
+	local class = UnitClass and UnitClass("player") or ""
+	s = s:gsub("%$[Bb]", "\n"):gsub("%$[Nn]", name):gsub("%$[Rr]", race):gsub("%$[Cc]", class)
+	s = s:gsub("%$[Gg]([^:;]*):([^;]*);", "%1")
+	return (s:gsub("\n\n\n+", "\n\n"):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+C.Tokens = Tokens
+
+-- The game's description + objectives text for a quest in your log. The game
+-- only gives it for the selected quest, so select it, read, and put the old
+-- selection back. Cached: it doesn't change.
+local function LogText(id)
+	if textCache[id] then return textCache[id] end
+	local desc, obj, money
+	pcall(function()
+		if C_QuestLog and C_QuestLog.SetSelectedQuest and C_QuestLog.GetSelectedQuest then
+			local was = C_QuestLog.GetSelectedQuest()
+			C_QuestLog.SetSelectedQuest(id)
+			desc, obj = GetQuestLogQuestText()
+			money = GetQuestLogRewardMoney and GetQuestLogRewardMoney()
+			if was and was ~= id then C_QuestLog.SetSelectedQuest(was) end
+		elseif GetQuestLogIndexByID and SelectQuestLogEntry and GetQuestLogSelection then
+			local i = GetQuestLogIndexByID(id)
+			if not i or i == 0 then return end
+			local was = GetQuestLogSelection()
+			SelectQuestLogEntry(i)
+			desc, obj = GetQuestLogQuestText()
+			money = GetQuestLogRewardMoney and GetQuestLogRewardMoney()
+			if was and was > 0 and was ~= i then SelectQuestLogEntry(was) end
+		end
+	end)
+	if type(desc) ~= "string" and type(obj) ~= "string" then return nil end
+	local t = { desc = Tokens(desc), obj = Tokens(obj), money = type(money) == "number" and money or 0 }
+	textCache[id] = t
+	return t
+end
+
+-- Objectives with progress, for a quest in your log: { {text, done}, ... }
+local function Objectives(id)
+	local out = {}
+	pcall(function()
+		if C_QuestLog and C_QuestLog.GetQuestObjectives then
+			for _, o in ipairs(C_QuestLog.GetQuestObjectives(id) or {}) do
+				if o.text and o.text ~= "" then out[#out + 1] = { text = o.text, done = o.finished and true or false } end
+			end
+		elseif GetQuestLogIndexByID and GetNumQuestLeaderBoards and GetQuestLogLeaderBoard then
+			local i = GetQuestLogIndexByID(id)
+			for k = 1, (i and i > 0) and GetNumQuestLeaderBoards(i) or 0 do
+				local text, _, finished = GetQuestLogLeaderBoard(k, i)
+				if text and text ~= "" then out[#out + 1] = { text = text, done = finished and true or false } end
+			end
+		end
+	end)
+	return out
+end
+
+-- { objectives = {...} (log only), obj = objective sentence, desc = story (log only), money, inLog }
+function C.QuestText(id)
+	local r = ns.data[id]
+	local dataObj = r and r[27] ~= "" and Tokens(r[27]) or nil
+	if not C.InLog(id) then return { obj = dataObj, objectives = {}, inLog = false } end
+	local t = LogText(id) or {}
+	return { obj = (t.obj and t.obj ~= "") and t.obj or dataObj, desc = t.desc, money = t.money, objectives = Objectives(id), inLog = true }
+end
+
+---------------------------------------------------------------------------
+-- Quest log actions (the game does these on the selected quest).
+---------------------------------------------------------------------------
+local function WithSelected(id, fn)
+	return pcall(function()
+		if C_QuestLog and C_QuestLog.SetSelectedQuest then
+			local was = C_QuestLog.GetSelectedQuest and C_QuestLog.GetSelectedQuest()
+			C_QuestLog.SetSelectedQuest(id)
+			fn()
+			if was and was ~= id and was ~= 0 and inLog[was] then C_QuestLog.SetSelectedQuest(was) end
+		else
+			local i = GetQuestLogIndexByID and GetQuestLogIndexByID(id)
+			if not i or i == 0 then error("not in log") end
+			SelectQuestLogEntry(i)
+			fn()
+		end
+	end)
+end
+
+function C.CanShare(id)
+	if not C.InLog(id) then return false end
+	if C_QuestLog and C_QuestLog.IsPushableQuest then
+		local ok, v = pcall(C_QuestLog.IsPushableQuest, id)
+		return ok and v and true or false
+	end
+	local ok = false
+	WithSelected(id, function() ok = GetQuestLogPushable and GetQuestLogPushable() and true or false end)
+	return ok
+end
+
+function C.Share(id)
+	return WithSelected(id, function() QuestLogPushQuest() end)
+end
+
+function C.Abandon(id)
+	return WithSelected(id, function()
+		if C_QuestLog and C_QuestLog.SetAbandonQuest then
+			C_QuestLog.SetAbandonQuest(); C_QuestLog.AbandonQuest()
+		else
+			SetAbandonQuest(); AbandonQuest()
+		end
+	end)
 end

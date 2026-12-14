@@ -1,4 +1,4 @@
--- A loot box on the minimap's edge. Left-click: the enemy window (your target creature's abilities and drops).
+-- A loot box on the minimap's edge. Left-click: the DropPal journal (your target creature, or search any creature or item).
 -- Right-click: DropPal's settings (every one is a click). Drag it to move it around the minimap. The same menu opens from
 -- the addon list under the minimap and from Esc > Options > AddOns > DropPal.
 local _, ns = ...
@@ -25,9 +25,9 @@ end
 local ITEMS = {
 	{ header = "Item tooltips" },
 	Switch("tip", "Drop info on tooltips", "Show who drops the item and the chance per kill. Off hides every line below."),
-	Switch("many", "   Always show top 4", "Show the 4 best sources every time. Off: show only the best one, and hold Shift while you point at an item to see the rest.", false),
-	Switch("shiftHint", "   \"Shift: more\" hint", "The grey hint on the right when more sources are hidden behind Shift."),
-	Switch("world", "   World drops", "Items any creature in a level range can drop (most green and blue gear): show the level range and the chance per kill."),
+	Switch("many", "   Always show top 4", "Show the 4 best sources. Off: just the best one, Shift for the rest.", false),
+	Switch("shiftHint", "   Mention in the Shift line", "Name DropPal's hidden drops in the grey \"Hold Shift\" line at the bottom of the tooltip."),
+	Switch("world", "   World drops", "Gear any creature in a level range can drop: show the range and chance per kill."),
 	Switch("quest", "   Quest-only drops", "Sources that only drop the item while you are on its quest, marked \"quest\"."),
 	{ header = "DropPal" },
 	{ "Minimap button", function() return OnOff(not S().minimapHide) end,
@@ -35,7 +35,7 @@ local ITEMS = {
 }
 
 local function Footer()
-	return "Chances are per kill (or per chest opened). They come from the classic loot tables; drops only seen on Forever show how many kills players logged. Data from " .. (ns.BUILT or "?") .. "."
+	return "Chances are per kill or chest, from the classic loot tables and Forever players' logs. Data from " .. (ns.BUILT or "?") .. "."
 end
 
 local menu = ns.Kit.Menu({ name = "DropPalMenu", title = "DropPal settings", width = 270, items = ITEMS, footer = Footer })
@@ -86,12 +86,12 @@ function M.Init()
 	border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 
 	b:SetScript("OnClick", function(self, button)
-		if button == "RightButton" then M.ToggleMenu(self) else ns.U.Guard("the enemy window", ns.Window.Toggle) end
+		if button == "RightButton" then M.ToggleMenu(self) else ns.U.Guard("the journal", ns.Window.Toggle) end
 	end)
 	b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", DragUpdate) end)
 	b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
 	b:SetScript("OnEnter", function(self)
-		ns.Kit.ButtonTip(self, "DropPal", "your target creature's abilities and drops.", "settings.",
+		ns.Kit.ButtonTip(self, "DropPal", "the journal: your target, or search any creature or item.", "settings.",
 			{ { "Hover any item to see who drops it best.", 0.8, 0.8, 0.8 } })
 	end)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -107,10 +107,10 @@ end
 function M.OptionsPage()
 	ns.Kit.OptionsPage({
 		name = "DropPal",
-		notes = "On every item tooltip: which creature or chest drops it best. Target a creature and click the minimap button for its abilities and drops.",
+		notes = "On every item tooltip: which creature or chest drops it best. Left-click the minimap button for the journal: any creature's abilities, drops and gold per kill, and who drops any item.",
 		isShown = function() return not S().minimapHide end,
 		setShown = function(v) S().minimapHide = not v; M.ApplyShown() end,
 		settings = M.ToggleMenu,
-		main = { "Open enemy window", function() ns.Window.Toggle() end },
+		main = { "Open the journal", function() ns.Window.Toggle() end },
 	})
 end
