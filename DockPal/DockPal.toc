@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: DockPal
+## Category: Pals
 ## Notes: One minimap button that holds all the other addon buttons. Right-click it to choose which buttons live on the dock.
 ## Version: 1.2.2
 ## IconTexture: Interface\Icons\INV_Box_01

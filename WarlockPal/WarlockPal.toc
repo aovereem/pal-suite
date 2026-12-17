@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: WarlockPal
+## Category: Pals
 ## Notes: Warlock tools in one place (one movable dock), each switchable on/off: item scores, CC tracker, DoT kill bar, DoT tracker, Soul Shards, Shadow Trance alert, pet bar, Sacrifice panic button, Life Tap hint, mana ticks (five-second rule + regen tick), channel tick marks, cooldown bar, reminders, trade Healthstone button, summon dial, best in slot list, character sheet with best-in-slot picks per slot. Works alone; NotePal can show warlock training and class quests.
 ## Version: 0.26.4
 ## OptionalDeps: NotePal

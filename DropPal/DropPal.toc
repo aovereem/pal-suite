@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: DropPal
+## Category: Pals
 ## Notes: On every item tooltip: which creature or chest drops it best. Click the minimap button for the journal: search any creature or item, see abilities, drops, gold per kill and who drops what. Works alone; CashPal adds auction prices to gold per kill.
 ## Version: 2.0.1
 ## OptionalDeps: CashPal

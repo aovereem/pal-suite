@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: NotePal
+## Category: Pals
 ## Notes: Notes, an on-screen to-do list that reads crafts, items, reputation and place reminders, a tick-off list that can track quests and items, a quick timer, and tips for your level. Click the minimap button to open it; right-click it for settings. Works alone; CashPal adds price tracking, CraftPal adds guild recipes, MapPal finds the nearest vendor for "Buy" tasks.
 ## Version: 1.11.1
 ## OptionalDeps: CashPal, CraftPal, MapPal

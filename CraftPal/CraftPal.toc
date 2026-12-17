@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: CraftPal
+## Category: Pals
 ## Notes: Guild crafting directory. Search who can craft an item and whisper them in one click; see its materials, what you have, AH cost and craft vs buy; a guild craft request board; crafting cooldowns; recipes nobody in the guild has; craft from its own window, cheapest skill points first. Works alone; CashPal adds AH prices, NotePal tracks what to craft.
 ## Version: 1.5.2
 ## IconTexture: Interface\Icons\Trade_BlackSmithing

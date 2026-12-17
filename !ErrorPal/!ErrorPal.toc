@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: ErrorPal
+## Category: Pals
 ## Notes: Catches Lua errors from the Pals (and other addons). Click the minimap bug for a report you can copy with Ctrl+C and send to the Pals' author.
 ## Version: 2.0.0
 ## IconTexture: Interface\Icons\INV_Misc_Bug_01

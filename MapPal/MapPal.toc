@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: MapPal
+## Category: Pals
 ## Notes: Put your own pins on the world map and follow a route to them on the minimap (straight there, or along roads MapPal learns as you ride). World map icons for flight masters, inns, vendors, trainers, quest givers and more. Finds the nearest vendor who sells an item (reagents, vials...). Works alone; QuestPal adds quest givers and the turn-in trip.
 ## Version: 1.27.3
 ## OptionalDeps: QuestPal, DropPal
