@@ -283,6 +283,9 @@ On("ADDON_LOADED", function(name)
 	if name ~= ADDON then return end
 	FishPalDB = FishPalDB or {}
 	FillDefaults(FishPalDB, ns.defaults)
+	-- No longer settings (2026-12-14 settings trim): always on. "Louder splash" follows "Fish sounds only".
+	FishPalDB.clearTarget, FishPalDB.rangeCheck, FishPalDB.alerts = true, true, true
+	FishPalDB.boostSound = FishPalDB.quiet and true or false
 	ns.db = FishPalDB
 	-- 0.7.1 put every addon's button on one ring; 200 (the old default) is DeckForge's spot there
 	if not FishPalDB.ringMoved then

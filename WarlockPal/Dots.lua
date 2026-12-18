@@ -285,10 +285,11 @@ function M:PlateUnits()
 	end
 	if C_NamePlate.GetNamePlates then
 		local ok, plates = pcall(C_NamePlate.GetNamePlates)
-		if ok and type(plates) == "table" then
+		plates = ok and C.Copy(plates)
+		if plates then
 			for _, p in ipairs(plates) do
-				local token = type(p) == "table" and p.namePlateUnitToken
-				if type(token) ~= "string" and type(p.UnitFrame) == "table" then token = p.UnitFrame.unit end
+				local token = C.Field(p, "namePlateUnitToken")
+				if type(token) ~= "string" then token = C.Field(C.Field(p, "UnitFrame"), "unit") end
 				if type(token) == "string" and not C.IsSecret(token) then out[#out + 1] = { token = token, plate = p } end
 			end
 		end
@@ -2099,22 +2100,22 @@ end
 -- The DoT kill bar page in the options window.
 function M:BuildOptions(f, ui, top)
 	local x, y = 8, top
-	ui.Check(f, "Show the damage number", x, y, function() return db().numbers end,
-		function(v) db().numbers = v end, "Write how much damage your DoTs still have to do on the band.")
-	y = y - 26
-	ui.Check(f, "Sound when my DoTs will finish the target", x, y, function() return db().sound end,
-		function(v) db().sound = v end, "Once per mob when the skull shows. Needs Alert sounds on, and the mob's health visible to addons.")
-	y = y - 26
-	ui.Check(f, "On nameplates", x, y, function() return db().onPlate ~= false end,
-		function(v) db().onPlate = v end, "Draws the band and skull on the health bar over the heads of the mobs you've DoTted.")
-	ui.Check(f, "On the target frame", x + 230, y, function() return db().onFrame ~= false end,
+	ui.Check(f, "On the target frame", x, y, function() return db().onFrame ~= false end,
 		function(v) db().onFrame = v end, "Draws the band on the target frame's health bar (top left), with the skull on its portrait.")
-	y = y - 26
-	ui.Check(f, "Nameplate: only my target", x + 28, y, function() return db().plateTargetOnly end,
-		function(v) db().plateTargetOnly = v end, "Off: every mob with your DoTs gets the band on its nameplate.")
+	ui.Check(f, "On nameplates", x + 230, y, function() return db().onPlate ~= false end,
+		function(v) db().onPlate = v end, "Draws the band and skull on the health bar over the heads of the mobs you've DoTted.")
 	y = y - 26
 	ui.Check(f, "\"Your DoTs will kill it\" on screen", x, y, function() return db().alert ~= false end,
 		function(v) db().alert = v end, "\"Your DoTs will kill it\" above the middle of the screen while your DoTs are enough to finish the target.")
+	y = y - 32
+	local adv
+	adv, y = ui.Advanced(f, x, y)
+	f = adv -- everything below is under the fold
+	ui.Check(f, "Nameplate: only my target", x, y, function() return db().plateTargetOnly end,
+		function(v) db().plateTargetOnly = v end, "Off: every mob with your DoTs gets the band on its nameplate.")
+	y = y - 26
+	ui.Check(f, "Sound when my DoTs will finish the target", x, y, function() return db().sound end,
+		function(v) db().sound = v end, "Once per mob when the skull shows. Needs Alert sounds on, and the mob's health visible to addons.")
 	y = y - 26
 	ui.Check(f, "Separate bar instead of the target frame", x, y, function() return db().ownBar end,
 		function(v) db().ownBar = v; M:ApplyOwnBar() end,
@@ -2124,11 +2125,6 @@ function M:BuildOptions(f, ui, top)
 		function(v) db().split = v end, "Each DoT gets its own colour. Off: one band.")
 	ui.Check(f, "Animate the band", x + 230, y, function() return db().animate ~= false end,
 		function(v) db().animate = v end, "The band glides, flashes on each tick and shines now and then. Off: it jumps straight to each amount.")
-	y = y - 26
-	ui.Check(f, "Shadowburn icon when it would kill", x, y, function() return db().shadowburn ~= false end,
-		function(v) db().shadowburn = v end,
-		"Shows a Shadowburn icon above the skull and beside nameplates when one Shadowburn would finish the mob. "
-		.. "Its damage is guessed low, so it may light a little late but never for a mob that survives. Needs a Soul Shard.")
 	y = y - 30
 
 	-- one colour for the whole band (combined view)

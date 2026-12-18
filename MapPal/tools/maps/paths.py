@@ -18,7 +18,7 @@ def snap(r):
     zs = None
     for sx, sy, sz in spawns.get(nm, []):
         if math.hypot(sx - x, sy - y) < 8: zs = sz
-    ci, cj = int((x - x0) / cell), int((y - y0) / cell); R = int(10 / cell)
+    ci, cj = int((x - x0) / cell), int((y - y0) / cell); R = int(float(__import__("os").environ.get("PATHS_SNAP", "10")) / cell)
     best = None
     for di in range(-R, R + 1):
         for dj in range(-R, R + 1):
@@ -97,7 +97,7 @@ else:
             if S[r[1]] is not None: cnt[lab[S[r[1]]]] = cnt.get(lab[S[r[1]]], 0) + 1
         main = max(cnt, key=lambda c: (cnt[c], sizes[c]))
         B = 5.0; buck = {}
-        import os; GZ = float(os.environ.get('PATHS_GAPZ', 10)); GH = float(os.environ.get('PATHS_GAPH', 0))  # steep ramps the floor test drops
+        import os; GZ = float(os.environ.get('PATHS_GAPZ', 10)); GH = float(os.environ.get('PATHS_GAPH', 0)); GM = float(os.environ.get('PATHS_GAPMAX', 15)); R_ = int(GM // B) + 1  # steep ramps the floor test drops
         for n, z in G.items():
             if lab[n] == main:
                 x, y = W(n[0], n[1]); buck.setdefault((int(x // B), int(y // B)), []).append((x, y, z, n))
@@ -107,11 +107,11 @@ else:
             for n, z in G.items():
                 if lab[n] != c: continue
                 x, y = W(n[0], n[1]); bx, by = int(x // B), int(y // B)
-                for u in range(bx - 3, bx + 4):
-                    for v in range(by - 3, by + 4):
+                for u in range(bx - R_, bx + R_ + 1):
+                    for v in range(by - R_, by + R_ + 1):
                         for x2, y2, z2, m in buck.get((u, v), ()):
                             h = math.hypot(x2 - x, y2 - y)
-                            if h <= 15 and abs(z2 - z) <= GZ and h >= GH:
+                            if h <= GM and abs(z2 - z) <= GZ and h >= GH:
                                 d = h + abs(z2 - z)
                                 if best is None or d < best[0]: best = (d, n, m)
             if best:

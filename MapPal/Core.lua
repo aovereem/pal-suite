@@ -5,7 +5,7 @@ local U = ns.U
 local DEFAULTS = {
 	routeMode = "auto", detour = 1.5, clearOnArrive = true, followWaypoint = true, routeNewPin = true, arriveYards = 10,
 	minimapRoute = true, minimapPins = true, showHud = true,
-	learnRoads = true, useGround = true, avoidDanger = true, useFlights = true, useHearth = true, shareRoads = true, routeColor = "cyan", routeSize = "medium", routeAlpha = 1, layersOn = true, showPins = true, showRoads = false, roadsOnRoute = "dim", dungeonMapAuto = true, dungeonQuestTips = true,
+	learnRoads = true, useGround = true, avoidDanger = true, useFlights = true, useHearth = true, shareRoads = true, routeColor = "cyan", routeSize = "medium", routeAlpha = 1, layersOn = true, showPins = true, showRoads = false, roadsOnRoute = "dim", dungeonMapAuto = true, dungeonMapKey = true, dungeonQuestTips = true,
 	minimapHide = false, pinScale = 1, shopTips = true,
 }
 
@@ -39,6 +39,11 @@ frame:SetScript("OnEvent", function(_, event, name)
 				if db.settings.routeColor == "gold" then db.settings.routeColor = "cyan" end
 				db.settings.routeLook3 = true
 			end
+			-- No longer settings (2026-12-14 settings trim): fixed at the old defaults.
+			local fixed = { routeMode = "auto", detour = 1.5, useGround = true, clearOnArrive = true, shopTips = true,
+				followWaypoint = true, routeNewPin = true, minimapRoute = true, minimapPins = true, learnRoads = true,
+				roadsOnRoute = "dim", dungeonQuestTips = true }
+			for k, v in pairs(fixed) do db.settings[k] = v end
 			db.pins = db.pins or {}
 			db.layers = db.layers or {}
 			ns.db = db
@@ -49,6 +54,7 @@ frame:SetScript("OnEvent", function(_, event, name)
 			U.Guard("setting up travel", ns.Travel.Init)
 			U.Guard("setting up road sharing", ns.Share.Init)
 			U.Guard("setting up Alt+click on quest items", ns.QuestItems.Init)
+			U.Guard("setting up farming spots", ns.Farm.Init)
 		end
 		if ns.db and WorldMapFrame then U.Guard("setting up the world map", ns.WorldMap.Init) end
 	elseif event == "PLAYER_LOGIN" then

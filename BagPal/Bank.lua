@@ -98,6 +98,7 @@ local function NewButton(parent)
 	b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
 	b.count:SetPoint("BOTTOMRIGHT", -3, 3)
 	b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	b.bagPalBank = true
 	b:SetScript("OnClick", function(self, btn)
 		if Modified(self.link) then return end
 		if btn == "RightButton" and self.link and UseFn() then

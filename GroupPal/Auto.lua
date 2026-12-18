@@ -175,17 +175,19 @@ local function BuildNote()
 	f.map:SetSize(110, 20)
 	f.map:SetPoint("BOTTOMRIGHT", -8, 6)
 	f.map:SetText("Show on map")
-	f:SetScript("OnClick", function() f:Hide(); ns.Window.Open("prep") end)
+	f:SetScript("OnClick", function() f:Hide(); ns.Window.Open(f.tab or "prep") end)
 	f:Hide()
 	return f
 end
 
 -- title, lines, vendor (optional { map, x, y } for the map button)
-function A.ShowNote(title, lines, vendor)
+-- opts (optional): { hint = text, tab = window tab a click opens }
+function A.ShowNote(title, lines, vendor, opts)
 	note = note or BuildNote()
 	note.title:SetText(ns.Kit.Tex(ns.Kit.ICON, 0) .. " " .. title)
 	note.text:SetText(table.concat(lines, "\n"))
-	note.hint:SetText("Click for the full prep check.")
+	note.hint:SetText(opts and opts.hint or "Click for the full prep check.")
+	note.tab = opts and opts.tab or "prep"
 	local canMark = vendor and C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates
 	note.map:SetShown(canMark and true or false)
 	note.map:SetScript("OnClick", function()
@@ -194,7 +196,8 @@ function A.ShowNote(title, lines, vendor)
 			if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
 		end)
 	end)
-	note:SetHeight(48 + 13 * #lines)
+	local textH = note.text.GetStringHeight and note.text:GetStringHeight() or 0
+	note:SetHeight(math.max(48 + 13 * #lines, 44 + (tonumber(textH) or 0)))
 	note:Show()
 	local shownAt = time()
 	note.shownAt = shownAt

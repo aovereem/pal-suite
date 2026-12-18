@@ -16,7 +16,18 @@ local function Known()
 end
 
 -- { { name, gain, items = { {name, slot, rank, pct, source} }, quests = {inLog, ready}, entrance = {map, x, y} } }
+-- asks WarlockPal and QuestPal about every dungeon: kept until quests or gear change (or 30 s)
+local ranked, rankedAt = nil, -100
+function DG.Dirty() ranked = nil end
 function DG.Ranked()
+	local now = (GetTime and GetTime()) or 0
+	if ranked and now - rankedAt < 30 then return ranked[1], ranked[2], ranked[3] end
+	local a, b, c = DG.RankedNow()
+	ranked, rankedAt = { a, b, c }, now
+	return a, b, c
+end
+
+function DG.RankedNow()
 	local known, by, out = Known(), {}, {}
 	local function get(name)
 		local d = by[name]

@@ -66,6 +66,7 @@ end
 -- case the tracker added it after us.
 local function Untrack(id)
 	if not (S().noAutoTrack and id) then return end
+	if U.InCombat() then return U.AfterCombat("untrack all", T.UntrackAll) end
 	C_Timer.After(0.2, function() U.Guard("untracking", T.Unwatch, id) end)
 	C_Timer.After(1.5, function() U.Guard("untracking", T.Unwatch, id) end)
 end
@@ -116,7 +117,7 @@ function T.Init()
 			-- anything added to the tracker comes straight back off, including
 			-- clicks on a quest in the log or on the map
 			if a and b then Untrack(a)
-			elseif not a then C_Timer.After(0.2, function() U.Guard("untracking", T.UntrackAll) end) end
+			elseif not a then C_Timer.After(0.2, function() U.AfterCombat("untrack all", T.UntrackAll) end) end
 		end
 	end)
 	T.ApplyCVars()

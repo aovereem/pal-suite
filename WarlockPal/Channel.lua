@@ -87,6 +87,9 @@ ns.Shell:AddPage({
 		local x, y = 8, -60
 		ui.Check(f, "Show tick marks", x, y, function() return db().on end, function(v) db().on = v; if not v then M:Hide() end end)
 		y = y - 30
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		f = adv -- the rest is under the fold
 		for _, s in ipairs(M.SPELLS) do
 			ui.Check(f, ("%s (%d ticks)"):format(C.SpellName(s.id) or s.name, s.ticks), x + 8, y,
 				function() return db()[s.key] ~= false end, function(v) db()[s.key] = v end)

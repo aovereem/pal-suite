@@ -58,7 +58,7 @@ DONE = {}
 C_QuestLog = { IsQuestFlaggedCompleted = function(id) return DONE[id] or false end }
 LOG = {}
 function GetNumQuestLogEntries() return #LOG end
-function GetQuestLogTitle(i) local e = LOG[i]; return e.title, e.level, nil, e.header, nil, nil, nil, e.id end
+function GetQuestLogTitle(i) local e = LOG[i]; if not e then return end; return e.title, e.level, nil, e.header, nil, nil, nil, e.id end
 SELECTED = 1
 function GetQuestLogSelection() return SELECTED end
 QUESTID = 0

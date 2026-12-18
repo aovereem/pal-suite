@@ -21,17 +21,38 @@ local function Cycle(key, label, values, fmt, tip)
 end
 local QUALITY = { [0] = "|cff9d9d9dpoor|r", "|cffffffffcommon|r", "|cff1eff00uncommon|r", "|cff0070ddrare|r", "|cffa335eeepic|r" }
 
+local PREP = { "atVendor", "onJoin", "atEntrance", "prepChat" }
+
 local ITEMS = {
 	{ header = "Loot rolls", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
 	Switch("rollHelp", "Roll help panel", "When a group loot roll starts, show whether it's an upgrade for you, who else it fits and what it's worth. Advice only: you still choose Need, Greed or Pass."),
-	Cycle("minQuality", "   For items from", { 2, 3, 4, 0 }, function(v) return QUALITY[v or 2] .. " up" end, "The lowest item quality that gets roll help."),
 	{ header = "Dungeon prep", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
-	Switch("atVendor", "Note at vendors", "At any vendor, when your gear or bags are low: a note on top of the merchant window with Repair and Sell grays buttons."),
-	Switch("onJoin", "Note when I join a party", "When you join a party, a small note lists what's low (repairs, bags, food, reagents) and the nearest repair vendor. Nothing shows when you're ready."),
-	Switch("atEntrance", "Note at dungeon entrances", "At a dungeon entrance or meeting stone, a last-chance note if something is low, naming the nearest repair vendor. Once per place every 30 minutes."),
-	Switch("prepChat", "Chat line inside a dungeon", "When you zone into a dungeon, one chat line lists what still needs doing (repairs, bag space, reagents). Nothing is shown when you're ready."),
-	Cycle("repairAt", "   Repair warning below", { 25, 50, 75 }, function(v) return (v or 50) .. "%" end, "Warn when your most worn piece is below this durability."),
-	Cycle("bagsAt", "   Bag space warning below", { 4, 8, 12, 16 }, function(v) return (v or 8) .. " slots" end, "Warn when you have fewer free bag slots than this."),
+	{ "Dungeon prep reminders", function()
+		for _, k in ipairs(PREP) do if S()[k] ~= false then return OnOff(true) end end
+		return OnOff(false)
+	end, function()
+		local on = false
+		for _, k in ipairs(PREP) do if S()[k] ~= false then on = true end end
+		for _, k in ipairs(PREP) do S()[k] = not on end
+	end, "When repairs, bag space, food or reagents are low: a note at vendors (with Repair and Sell grays buttons), when you join a party, at dungeon entrances, and one chat line inside. Nothing shows when you're ready." },
+	{ header = "Dungeon runs", icon = "Interface\\Icons\\INV_Misc_Map_01" },
+	Switch("coach", "Run coach", "Inside a dungeon: a short note with the group's quests, who each boss drops upgrades for, and what to watch out for; the whole run is in the window's Run tab. Shares your quests and upgrades for that dungeon with your party (party members with GroupPal do the same)."),
+	{ header = "Guild" },
+	Switch("guildShare", "Share with my guild", "Guildies who run GroupPal see which dungeons and group quests you need, what's on your wish list and your spare gear (Guild tab). Off: you still see theirs."),
+	Switch("guildSpares", "Offer my spare gear", "Tradeable green or better gear in your bags and bank shows in guildies' Guild tab. Keep single items with a right-click there."),
+	{ advanced = true },
+	{ header = "Loot rolls", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
+	Cycle("minQuality", "Roll help for items from", { 2, 3, 4, 0 }, function(v) return QUALITY[v or 2] .. " up" end, "The lowest item quality that gets roll help."),
+	{ header = "Dungeon prep", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+	Cycle("repairAt", "Repair warning below", { 25, 50, 75 }, function(v) return (v or 50) .. "%" end, "Warn when your most worn piece is below this durability."),
+	Cycle("bagsAt", "Bag space warning below", { 4, 8, 12, 16 }, function(v) return (v or 8) .. " slots" end, "Warn when you have fewer free bag slots than this."),
+	{ header = "Guild" },
+	{ "Ask the guild again", function() return "" end, function() if ns.Guild.share then ns.Guild.share:Hello() end end,
+		"Ask every guildie running GroupPal to send what they share again." },
+	{ "Forget guild data", function() return ns.Guild.MemberCount() .. " guildies" end, function() ns.Guild.Forget() end,
+		"Clear what guildies shared. It comes back as they log in." },
+	{ "Show kept items again", function() local n = 0; for _ in pairs(ns.db.guild and ns.db.guild.keep or {}) do n = n + 1 end; return n .. " kept" end,
+		function() if ns.db.guild then wipe(ns.db.guild.keep) end; ns.Guild.Publish() end, "Spare items you kept with a right-click in the Guild tab count as spare again." },
 	{ header = "GroupPal" },
 	{ "Forget roles I set", function() local n = 0; for _ in pairs(ns.db.roles) do n = n + 1 end; return n .. " saved" end,
 		function() wipe(ns.db.roles) end, "Clear the roles you set by clicking players in the Party tab." },
@@ -40,7 +61,7 @@ local ITEMS = {
 }
 
 local menu = ns.Kit.Menu({ name = "GroupPalMenu", title = "GroupPal settings", width = 280, items = ITEMS,
-	after = function() if ns.Window.Refresh then ns.Window.Refresh() end end,
+	after = function() if ns.Guild and ns.Guild.Publish then ns.Guild.Publish() end; if ns.Window.Refresh then ns.Window.Refresh() end end,
 	footer = "Dungeons hide enemy details from addons, so GroupPal only reads your party, your bags and the loot rolls." })
 function M.ToggleMenu(anchor) menu:Toggle(anchor) end
 M.Refresh = menu.Refresh

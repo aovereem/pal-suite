@@ -34,13 +34,17 @@ local function StatusTag(id)
 	return Star(id) .. (MARK[st] or "")
 end
 
+-- a small book before quests that are in your quest log (not on the Quest log tab, where all are)
+local IN_LOG = "|TInterface\\QuestFrame\\UI-QuestLog-BookIcon:12:12|t "
 local function Label(id, fallback)
 	local q = C.Get(id)
 	local lvl = q and (q.level and q.level > 0 and q.level or q.minLevel) or "?"
-	return ("[%s] %s"):format(lvl, q and q.name or fallback or ("quest " .. id))
+	local searching = win and win.search and (win.search:GetText() or "") ~= ""
+	local mark = (win and (win.tab ~= "log" or searching) and C.InLog(id)) and IN_LOG or ""
+	return ("%s[%s] %s"):format(mark, lvl, q and q.name or fallback or ("quest " .. id))
 end
 
-local TABS = { { key = "next", text = "What's next" }, { key = "log", text = "Quest log" }, { key = "rewards", text = "Rewards" }, { key = "zones", text = "Progress" }, { key = "route", text = "Turn-ins" }, { key = "dungeons", text = "Dungeons" } }
+local TABS = { { key = "log", text = "Quest log" }, { key = "next", text = "What's next" }, { key = "rewards", text = "Rewards" }, { key = "zones", text = "Progress" }, { key = "route", text = "Turn-ins" }, { key = "dungeons", text = "Dungeons" } }
 
 local QCOLOR = { [0] = "|cff9d9d9d", [1] = "|cffffffff", [2] = "|cff1eff00", [3] = "|cff0070dd", [4] = "|cffa335ee", [5] = "|cffff8000" }
 local function ItemRow(r, prefix)
@@ -94,8 +98,8 @@ local function Entries()
 	local tab = win.tab
 	if tab == "log" then
 		local sort = ns.db.settings.logSort or "area"
-		local SORTS = { area = "zone", level = "level", leads = "longest chain" }
-		win.listTitle:SetText("Your quest log")
+		local SORTS = { area = "zone", type = "type", level = "level", leads = "longest chain" }
+		win.listTitle:SetText(ns.Chain.LogCountText())
 		win.sortBtn:SetText("Sort: " .. (SORTS[sort] or sort):gsub("^%l", string.upper))
 		local rows = {}
 		for _, e in ipairs(C.ScanLog()) do
@@ -105,9 +109,11 @@ local function Entries()
 			local area
 			if complete then local w = q and ns.Cards.Spots(e.id)[1]; area = w and w.role == "turnin" and w.zone end
 			area = area or (q and ns.Cards.QuestZone(e.id)) or e.header or "Somewhere else"
+			local kind = C.Kind(e.id)
+			if kind == "class" then area = C.ClassGroup() end
 			local more = q and C.Summary(e.id).more or 0
 			rows[#rows + 1] = { id = e.id, label = Label(e.id, e.title), tag = complete and "|cff55ff55turn in|r" or Tag(e.id),
-				area = area, level = (q and q.level) or e.level or 0, complete = complete, more = more, name = (q and q.name) or e.title or "" }
+				area = area, kind = kind, level = (q and q.level) or e.level or 0, complete = complete, more = more, name = (q and q.name) or e.title or "" }
 		end
 		local function byLevel(a, b)
 			if a.complete ~= b.complete then return a.complete end
@@ -123,6 +129,15 @@ local function Entries()
 			for _, r in ipairs(rows) do out[#out + 1] = r end
 			return out
 		end
+		if sort == "type" then
+			local TYPES = { { "class", C.ClassGroup() }, { "dungeon", "Dungeon quests" }, { "raid", "Raid quests" }, { "normal", "Other quests" } }
+			for _, r in ipairs(rows) do r.area = nil; for _, t in ipairs(TYPES) do if r.kind == t[1] then r.area = t[2] end end; r.area = r.area or "Other quests" end
+			for i, t in ipairs(TYPES) do t.rank = i end
+			local rank = {} for _, t in ipairs(TYPES) do rank[t[2]] = t.rank end
+			win.groupRank = rank
+		else
+			win.groupRank = { [C.ClassGroup()] = 0 }
+		end
 		-- by area: where you go next for each quest (its mobs, or the turn-in
 		-- once it's done); your zone first, then the busiest areas
 		local here = ns.Guide.CurrentZone()
@@ -133,7 +148,10 @@ local function Entries()
 			g.list[#g.list + 1] = r
 			if r.complete then g.ready = g.ready + 1 end
 		end
+		local rank = win.groupRank or {}
 		table.sort(order, function(a, b)
+			local ra, rb = rank[a.name] or 99, rank[b.name] or 99
+			if ra ~= rb then return ra < rb end
 			if (a.name == here) ~= (b.name == here) then return a.name == here end
 			if #a.list ~= #b.list then return #a.list > #b.list end
 			return a.name < b.name
@@ -202,6 +220,13 @@ local function Entries()
 	end
 	if tab == "next" then
 		local order, here = ns.Guide.ZoneOrder(scan, true)
+		-- class quests first, in a group of their own (also still listed in their zone)
+		local cls = {}
+		for _, z in ipairs(order) do for _, id in ipairs(z.ready) do if C.Kind(id) == "class" then cls[#cls + 1] = id end end end
+		if #cls > 0 then
+			out[#out + 1] = { header = true, zone = "cls", label = C.ClassGroup(), tag = ("|cff55ff55%d available|r"):format(#cls) }
+			for _, id in ipairs(cls) do out[#out + 1] = { id = id, label = Label(id), tag = Tag(id) } end
+		end
 		for _, z in ipairs(order) do
 			out[#out + 1] = { header = true, zone = z.name, label = z.name .. (z.name == here and " |cff55ff55(you're here)|r" or ""),
 				tag = ("|cffccccccdone %d/%d|r"):format(z.done, z.total) }
@@ -349,6 +374,11 @@ local function RefreshList()
 			b.tag = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 			b.tag:SetPoint("RIGHT", -2, 0)
 			b:SetScript("OnClick", function(self)
+				if self.id and not (type(self.entry) == "table" and self.entry.item) and ns.Cards.SaveKeys() then
+					U.Guard("NotePal", ns.Cards.ToNotePal, self.id)
+					return
+				end
+				if self.id and not (type(self.entry) == "table" and self.entry.item) and C.LinkToChat(self.id) then return end
 				if self.entry and self.entry.action then
 					local plan = state.plan
 					if self.entry.action == "pin" and plan and plan.stops[1] then
@@ -394,6 +424,7 @@ local function RefreshList()
 				GameTooltip:SetText(C.Get(self.id) and C.Get(self.id).name or "?", 1, 0.82, 0)
 				GameTooltip:AddLine(ns.View.StatusText(self.id), 1, 1, 1, true)
 				if self.entry and self.entry.tip then GameTooltip:AddLine(self.entry.tip, 1, 0.82, 0, true) end
+				if rawget(_G, "NotePalAPI") then GameTooltip:AddLine("Ctrl+Alt+click: add to NotePal", 0.6, 0.8, 1) end
 				if self.entry and self.entry.route then GameTooltip:AddLine("Alt+click: go to the quest giver" .. (rawget(_G, "MapPalAPI") and " (MapPal route)" or " (map pin)"), 0.6, 0.8, 1) end
 				GameTooltip:Show()
 				U.Guard("the picture", ns.Cards.Tip, self.id)
@@ -456,6 +487,19 @@ local function Build()
 	gear:SetPoint("TOPLEFT", LIST_W - 82, -29)
 	gear:SetText("Settings")
 	gear:SetScript("OnClick", function(self) ns.Minimap.ToggleMenu(self) end)
+	-- list filters live with the list (2026-12-14 settings trim)
+	local show = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	show:SetSize(60, 22)
+	show:SetPoint("RIGHT", gear, "LEFT", -4, 0)
+	show:SetText("Show")
+	show:SetScript("OnClick", function(self) ns.Minimap.ToggleFilters(self) end)
+	show:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Show", 1, 1, 1)
+		GameTooltip:AddLine("What the lists include: grey quests, quests opening soon, quests you've done, rewards you can't wear.", nil, nil, nil, true)
+		GameTooltip:Show()
+	end)
+	show:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 	f.expanded = {}
 	f.collapsed = {}
@@ -465,7 +509,7 @@ local function Build()
 	f.sortBtn:SetPoint("TOPLEFT", LIST_W - 136, -53)
 	f.sortBtn:SetText("Sort")
 	f.sortBtn:SetScript("OnClick", function()
-		local nxt = { area = "level", level = "leads", leads = "area" }
+		local nxt = { area = "type", type = "level", level = "leads", leads = "area" }
 		ns.db.settings.logSort = nxt[ns.db.settings.logSort or "area"] or "area"
 		U.Guard("the QuestPal list", RefreshList)
 	end)
@@ -473,7 +517,8 @@ local function Build()
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText("Sort your quest log", 1, 1, 1)
 		GameTooltip:AddLine("Click to switch between:", nil, nil, nil, true)
-		GameTooltip:AddLine("Zone: grouped by where you go next for each quest, your zone first.", 1, 1, 1, true)
+		GameTooltip:AddLine("Zone: grouped by where you go next for each quest, your zone first. Class quests have their own group at the top.", 1, 1, 1, true)
+		GameTooltip:AddLine("Type: class quests, dungeon quests, raid quests, then the rest.", 1, 1, 1, true)
 		GameTooltip:AddLine("Level: lowest first.", 1, 1, 1, true)
 		GameTooltip:AddLine("Longest chain: quests with the most follow-ups first.", 1, 1, 1, true)
 		GameTooltip:Show()
@@ -531,17 +576,40 @@ local function Build()
 	right:SetPoint("TOPLEFT", LIST_W + 6, -28)
 	right:SetPoint("BOTTOMRIGHT", -6, 6)
 	f.view = V.Create(right, { cards = true })
+	-- clicking a quest in the chain shows it; keep the list's highlight in step
+	f.view.onSelect = function(id)
+		win.picked = id
+		for _, o in ipairs(win.buttons) do o.sel:SetShown(o.id ~= nil and o.id == id) end
+	end
 
 	f:Hide()
 	return f
 end
 
-function W.Toggle()
+-- Open the window on a tab (from a chat link). Stays open if it already is.
+function W.ShowTab(tab)
+	win = win or Build()
+	if not win:IsShown() then win:Show() end
+	SetTab(tab)
+end
+
+-- Open the window on a quest: the Quest log tab if it's in your log, else
+-- What's next; the quest is selected even if that list doesn't show it.
+function W.ShowQuest(id)
+	if not (id and C.Get(id)) then return end
+	W.ShowTab(C.InLog(id) and "log" or "next")
+	Pick(id)
+end
+
+-- tab: open on this tab (the quest log key always opens the Quest log)
+function W.Toggle(tab)
 	win = win or Build()
 	if win:IsShown() then win:Hide(); return end
 	win:Show()
-	if not win.tab then
-		SetTab(ns.db.settings.windowTab or "next")
+	if tab and win.tab ~= tab then
+		SetTab(tab)
+	elseif not win.tab then
+		SetTab(ns.db.settings.windowTab or "log")
 	else
 		RefreshList()
 		win.view:Refresh()

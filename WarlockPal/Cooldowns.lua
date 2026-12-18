@@ -167,7 +167,10 @@ ns.Shell:AddPage({
 	build = function(f, ui)
 		local x, y = 8, -60
 		ui.Check(f, "Show the cooldown bar", x, y, function() return db().show end, function(v) db().show = v end)
-		y = y - 26
+		y = y - 30
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		f = adv -- the rest is under the fold
 		ui.Check(f, "Always show the icons (ready ones bright)", x, y, function() return db().always end,
 			function(v) db().always = v end, "Off: an icon shows only while that spell cools down.")
 		y = y - 30

@@ -10,6 +10,7 @@ local function S() return ns.db and ns.db.settings or {} end
 -- "u639:20:q:n43" -> { kind = "u", id = 639, pct = 20, quest = true, seen = 43 }
 -- "w10-25:0.01"   -> { kind = "w", lo = 10, hi = 25, pct = 0.01 }
 local cache = {}
+function T.ClearCache() cache = {} end
 function T.Sources(id)
 	local c = cache[id]
 	if c ~= nil then return c or nil end
@@ -27,9 +28,16 @@ function T.Sources(id)
 			s = { kind = kind, id = tonumber(sid), pct = tonumber(pct) }
 			s.quest = rest:find(":q", 1, true) ~= nil
 			s.seen = tonumber(rest:match(":n(%d+)"))
+			-- seen dropping, chance unknown: your guild's pooled kills may know it
+			if s.pct and s.pct < 0 and kind == "u" and ns.GuildLoot then
+				local c, k = ns.GuildLoot.Chance(s.id, id)
+				if c then s.pct, s.seen, s.guild = c, k, true end
+			end
 		end
 		if s and s.pct then list[#list + 1] = s end
+		if s and s.guild then list.guild = true end
 	end
+	if list.guild then table.sort(list, function(a, b) return a.pct > b.pct end) end
 	cache[id] = list
 	return list
 end
@@ -76,6 +84,7 @@ function T.Describe(s)
 end
 
 function T.Pct(p)
+	if p < 0 then return "chance unknown" end -- seen dropping on Forever, chance not known yet
 	if p >= 99.95 then return "100%" end
 	if p >= 10 then return ("%d%%"):format(math.floor(p + 0.5)) end
 	if p >= 1 then return ("%.1f%%"):format(p) end
@@ -119,7 +128,7 @@ end
 
 function T.Seen(s)
 	if not s.seen then return "" end
-	return ("%d %s"):format(s.seen, s.kind == "o" and "opened" or "kills")
+	return ("%d %s"):format(s.seen, s.kind == "o" and "opened" or (s.guild and "guild kills" or "kills"))
 end
 
 function T.Fill(tip, id)

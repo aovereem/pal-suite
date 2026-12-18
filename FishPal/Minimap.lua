@@ -19,35 +19,28 @@ local ITEMS = {
 		local nextMode = { auto = "on", on = "off", off = "auto" }
 		A().mode(nextMode[db.mode] or "auto")
 	end, "Cast and reel in with your Interact key. auto: while a fishing pole is equipped. on: always. off: sound help only." },
-	{ "Clear target when casting", function(db) return OnOff(db.clearTarget) end, function() A().target() end,
-		"Clear your target when casting, so Interact reaches the bobber." },
-	{ "Recast if out of reach", function(db) return OnOff(db.rangeCheck) end, function() A().range() end,
-		"Recast when the bobber lands out of Interact range." },
-	{ header = "Bobber beam" },
 	{ "Bobber beam", function(db) return OnOff(db.beam) end, function() A().beam() end,
 		"A column of light on your bobber while the line is out." },
+	{ "Fish sounds only", function(db) return OnOff(db.quiet) end, function(db)
+		A().quiet()
+		if db.boostSound ~= db.quiet then A().sound() end
+	end, "While you fish, music and everything else goes quiet and the splash is louder, so it stands out. Your settings come back when you put the pole away." },
+	{ advanced = true },
+	{ header = "Bobber beam" },
 	{ "Beam colour", function(db) return db.beamColor end, function() A().beam("color") end,
 		"Click to try the next colour." },
 	{ "Move beam down", function(db) return tostring(db.beamHeight or -55) end, function() A().beam("lower") end,
 		"Move the beam down if it floats above your bobber." },
 	{ "Move beam up", nil, function() A().beam("higher") end,
 		"Move the beam up if it sits below your bobber." },
-	{ header = "Sound" },
-	{ "Fish sounds only", function(db) return OnOff(db.quiet) end, function() A().quiet() end,
-		"While you fish, everything goes quiet except sound effects while the bobber is out, so the splash stands out. Your settings come back when you put the pole away." },
-	{ "Louder splash", function(db) return OnOff(db.boostSound) end, function() A().sound() end,
-		"Louder splash, no music or ambience while fishing." },
-	{ "Bite alerts (experimental)", function(db) return OnOff(db.biteAlerts) end, function() A().bitealerts() end,
-		"Experimental: flashes FISH ON when FishPal thinks a fish bit. The game doesn't tell addons about bites, so it can miss or guess wrong." },
-	{ "Alert sounds", function(db) return OnOff(db.alerts) end, function() A().alerts() end,
-		"Play a sound with the on-screen alerts." },
 	{ header = "Status panel" },
 	{ "Lock status panel", function(db) return OnOff(db.locked) end, function(db) if db.locked then A().unlock() else A().lock() end end,
 		"Unlock to drag the status panel." },
 	{ "Reset fish counter", nil, function() A().stats() end, "Start the fish counter on the status panel from zero." },
 	{ header = "FishPal" },
+	{ "Bite alerts (experimental)", function(db) return OnOff(db.biteAlerts) end, function() A().bitealerts() end,
+		"Experimental: flashes FISH ON when FishPal thinks a fish bit. The game doesn't tell addons about bites, so it can miss or guess wrong." },
 	{ "Minimap button", function(db) return OnOff(not db.minimapHide) end, function() A().minimap() end, ns.Kit.HideTip("FishPal") },
-	{ header = "Advanced" },
 	{ "Ears mode", function(db) return OnOff(db.ears) end, function() A().ears() end,
 		"Quiet except while the bobber is out. Only for the FishPal Ears program on your PC." },
 	{ "Test Ears", nil, function() A().tone() end,
@@ -62,7 +55,7 @@ local ITEMS = {
 
 local KIT_ITEMS = {}
 for i, item in ipairs(ITEMS) do
-	if item.header then
+	if item.header or item.advanced or item.column then
 		KIT_ITEMS[i] = item
 	else
 		local state, click = item[2], item[3]

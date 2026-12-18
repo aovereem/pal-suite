@@ -33,12 +33,17 @@ local ITEMS = {
 	end, function() P.Scan() end,
 		"Reads every auction in one go (allowed once every 15 minutes). Needs the auction house open." },
 	{ "Scan when the AH opens", function() return OnOff(S().autoScan) end,
-		function() S().autoScan = not S().autoScan end,
-		"Scan as soon as you open the auction house. Off by default because the scan makes the AH sluggish for a few seconds." },
+		function()
+			S().autoScan = not S().autoScan
+			-- one switch for both: ResellPal shares the same scan
+			local r = rawget(_G, "ResellPalDB")
+			if type(r) == "table" and type(r.settings) == "table" then r.settings.autoScan = S().autoScan end
+		end,
+		"Scan as soon as you open the auction house (ResellPal follows this too). Off by default because the scan makes the AH sluggish for a few seconds." },
 	{ "Reload to load new prices", nil, function()
 		if C_UI and C_UI.Reload then C_UI.Reload() else ReloadUI() end
 	end, "A short loading screen that picks up prices your PC saved while you played." },
-	{ header = "Tooltips and bags" },
+	{ header = "Bags" },
 	{ "Mark cheapest bag items", function()
 		local n = S().markCount or 0
 		return n > 0 and ("|cff55ff55%d|r"):format(n) or OnOff(false)
@@ -50,23 +55,17 @@ local ITEMS = {
 		ns.Bags.Schedule()
 	end, "A red X on your least valuable bag items, so you know what to destroy when bags are full. Click for 1, 3, 5, 10 or off. Quest items, tools, reagents and set gear are never marked." },
 	{ header = "Guild" },
-	{ "Share prices with guild", function() return OnOff(S().shareGuild) end,
+	{ "Share with my guild", function() return OnOff(S().shareGuild) end,
 		function()
 			S().shareGuild = not S().shareGuild
 			if S().shareGuild then ns.Share.Hello() end
 		end,
 		"Swap AH prices with guildies who run CashPal. The newest price wins, only changes are sent, and nothing is sent in combat." },
-	{ column = true },
+	{ header = "Tooltips" },
+	Tip("tip", "CashPal on tooltips", "Vendor, disenchant and auction house prices on item tooltips, with the best choice ticked."),
+	{ advanced = true },
 	{ header = "Tooltip (this character)" },
-	Tip("tip", "CashPal on tooltips", "Show CashPal's section on item tooltips at all. Off hides every line below."),
-	Tip("vendor", "   Vendor price", "What a vendor pays for the item."),
-	Tip("de", "   Disenchant value", "What disenchanting is worth on average. Turn off on characters without enchanting (it then stops counting toward Best and the bag marks).", true),
-	Tip("mats", "      Disenchant materials", "What the item disenchants into, with each material's price."),
-	Tip("ah", "   Auction house price", "The lowest auction house price last seen."),
-	Tip("ahInfo", "      Listings and age", "How many were listed and how old the price is. Hold Shift to see where the price came from."),
-	Tip("best", "   Best choice", "Shows in green, with a tick, whichever of vendor, disenchant and auction house (after its cut) pays most."),
-	Tip("stack", "   Stack totals", "On a stack in your bags, show each value for one and for the whole stack."),
-	Tip("destroy", "   Safe-to-destroy note", "The red note on the items CashPal marks as cheapest in your bags."),
+	Tip("de", "Disenchant value", "What disenchanting is worth on average. Turn off on characters without enchanting (it then stops counting toward Best and the bag marks).", true),
 	{ header = "CashPal" },
 	{ "Minimap button", function() return OnOff(not S().minimapHide) end,
 		function() S().minimapHide = not S().minimapHide; M.ApplyShown() end, ns.Kit.HideTip("CashPal") },

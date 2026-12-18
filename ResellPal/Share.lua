@@ -102,48 +102,26 @@ function Sh.Unpack(rec)
 end
 
 ---------------------------------------------------------------------------
--- Sending: one queue, drained by a ticker, paused in combat
+-- Sending: PalKit's Kit.Comm (the one way every Pal shares): one queue, about
+-- one message a second, waits in combat and when throttled
 ---------------------------------------------------------------------------
 
-local queue, head = {}, 1
-local ticker, waitUntil = nil, 0
 Sh.streaming = nil -- the time of the set we are sending
 local again = false -- someone behind said hello while we were sending: send once more after
-
-local function Raw(msg)
-	if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return true end
-	local ok, res = pcall(C_ChatInfo.SendAddonMessage, PREFIX, msg, "GUILD")
-	if not ok then return true end -- a broken message must not jam the queue
-	if res == nil or res == true or res == 0 then return true end
-	return false
-end
-
 local Stream
 
-local function Tick()
-	if head > #queue then
-		queue, head = {}, 1
-		if ticker then ticker:Cancel(); ticker = nil end
+local net = ns.Kit.Comm.New({ prefix = PREFIX, channel = "GUILD", gap = GAP, canSend = function() return On() end,
+	onMessage = function(who, msg) U.Guard("reading a guildie's sales numbers", Sh.OnMessage, who, msg) end,
+	onIdle = function()
 		Sh.streaming = nil
 		if again then again = false; U.Guard("sharing sales numbers", Stream) end
-		return
-	end
-	if not On() or not InGuild() then queue, head, Sh.streaming, again = {}, 1, nil, false; return end
-	if (InCombatLockdown and InCombatLockdown()) or GetTime() < waitUntil then return end
-	if Raw(queue[head]) then
-		head = head + 1
-	else
-		waitUntil = GetTime() + 3 -- throttled: try the same message again shortly
-	end
-end
+	end })
+Sh.net = net
 
 local function Send(msg)
-	queue[#queue + 1] = msg
-	if not ticker and C_Timer and C_Timer.NewTicker then
-		ticker = C_Timer.NewTicker(GAP, function() U.Guard("sharing sales numbers", Tick) end)
-	end
+	if not net:Send(msg) then Sh.streaming, again = nil, false end
 end
-Sh.Tick = Tick -- for tests
+Sh.Tick = function() net:Tick() end -- for tests
 
 -- The messages for the set in use: S:<t>:<hours>:<hoursRecent>:<count>, D:<t>:<rec>;..., E:<t>:<count>
 function Sh.Messages()
@@ -236,12 +214,10 @@ local function Commit(who, st)
 	if ns.Menu and ns.Menu.Refresh then ns.Menu.Refresh() end
 end
 
-function Sh.OnMessage(prefix, msg, channel, sender)
-	if issecretvalue and (issecretvalue(msg) or issecretvalue(sender)) then return end
-	if prefix ~= PREFIX or channel ~= "GUILD" or not On() or type(msg) ~= "string" then return end
-	local who = Ambiguate and Ambiguate(sender or "?", "none") or (sender or "?")
-	if who == UnitName("player") then return end
-	who = who:gsub("[,;:|=]", "")
+-- who = "Name-Realm" (Kit.Comm already checked the prefix, the channel and your own echo)
+function Sh.OnMessage(who, msg)
+	if not On() or type(msg) ~= "string" then return end
+	who = (Ambiguate and Ambiguate(who, "none") or who):gsub("[,;:|=]", "")
 	local kind, a, rest = msg:match("^(%a):([^:]*):?(.*)$")
 	local t = N36(a)
 	if kind == "H" then
@@ -277,10 +253,7 @@ function Sh.Receiving()
 end
 
 function Sh.Init()
-	if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(PREFIX) end
-	local f = CreateFrame("Frame")
-	pcall(f.RegisterEvent, f, "CHAT_MSG_ADDON")
-	f:SetScript("OnEvent", function(_, _, ...) U.Guard("reading a guildie's sales numbers", Sh.OnMessage, ...) end)
+	net:Init()
 	-- say hello once the guild is known; it can take a while after logging in
 	local tries = 0
 	local function Try()

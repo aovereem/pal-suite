@@ -1,0 +1,156 @@
+# build 1.60.1.71427: SkillLineAbility (warlock lines 354/355/593, AcquireMethod 0) + SpellLevels + SpellName + Spell + Talent + ItemEffect/ItemXItemEffect
+# level	spell id	name	rank	talent spell it needs (0 none)	items that teach it (- none)
+4	172	Corruption	Rank 1	0	4211,9192
+4	702	Curse of Weakness	Rank 1	0	3134
+6	1454	Life Tap	Rank 1	0	3143
+6	695	Shadow Bolt	Rank 2	0	1231,9193
+8	980	Bane of Agony	Rank 1	0	3142,9194
+8	5782	Fear	Rank 1	0	1238,9195,9196
+10	6201	Create Healthstone	Rank 1	0	-
+10	696	Demon Skin	Rank 2	0	1232
+10	1120	Drain Soul	Rank 1	0	-
+10	707	Immolate	Rank 2	0	1245,9190
+12	1108	Curse of Weakness	Rank 2	0	5720
+12	755	Health Funnel	Rank 1	0	4198,9198,9199
+12	705	Shadow Bolt	Rank 3	0	1243
+14	6222	Corruption	Rank 2	0	4203,9201
+14	704	Curse of Recklessness	Rank 1	0	-
+14	689	Drain Life	Rank 1	0	3141,9200
+16	1455	Life Tap	Rank 2	0	3144
+16	5697	Unending Breath		0	1246
+18	1014	Bane of Agony	Rank 2	0	4206
+18	693	Create Soulstone	Rank 1	0	1229,9202
+18	5676	Searing Pain	Rank 1	0	-
+20	440892	Curse of the Elements	Rank 1	0	-
+20	706	Demon Armor	Rank 1	0	1244
+20	3698	Health Funnel	Rank 2	0	4199
+20	1094	Immolate	Rank 3	0	4200
+20	5740	Rain of Fire	Rank 1	0	4215,9203,9204,9205,9221,9222
+20	698	Ritual of Summoning		0	-
+20	1088	Shadow Bolt	Rank 4	0	3138,9212,9213,9215,9225,9226
+22	6202	Create Healthstone	Rank 2	0	4210
+22	6205	Curse of Weakness	Rank 3	0	4212
+22	699	Drain Life	Rank 2	0	5719
+24	6223	Corruption	Rank 3	0	5725,9216
+24	5138	Drain Mana	Rank 1	0	1239,9211
+24	8288	Drain Soul	Rank 2	0	-
+24	5500	Sense Demons		0	1224
+24	18867	Shadowburn	Rank 2	17877	-
+25	1293817	Conflagrate	Rank 1	17962	-
+26	1714	Curse of Tongues	Rank 1	0	5724,9191
+26	132	Detect Invisibility	Rank 1	0	1250
+26	1456	Life Tap	Rank 3	0	3146
+26	17919	Searing Pain	Rank 2	0	-
+28	6217	Bane of Agony	Rank 3	0	5723
+28	710	Banish	Rank 1	0	-
+28	6366	Create Firestone	Rank 1	0	-
+28	7658	Curse of Recklessness	Rank 2	0	-
+28	3699	Health Funnel	Rank 3	0	4204
+28	1106	Shadow Bolt	Rank 5	0	-
+30	20752	Create Soulstone	Rank 2	0	-
+30	1311676	Curse of the Elements	Rank 2	0	-
+30	1086	Demon Armor	Rank 2	0	3139,9223
+30	709	Drain Life	Rank 3	0	4214,9217,9218,9219
+30	1949	Hellfire	Rank 1	0	-
+30	2941	Immolate	Rank 4	0	4205
+30	1098	Subjugate Demon	Rank 1	0	-
+32	1293818	Conflagrate	Rank 2	17962	-
+32	7646	Curse of Weakness	Rank 4	0	-
+32	6213	Fear	Rank 2	0	4202,9207,9208,9209
+32	6229	Shadow Ward	Rank 1	0	4209,9220
+32	18868	Shadowburn	Rank 3	17877	-
+34	7648	Corruption	Rank 4	0	-
+34	5699	Create Healthstone	Rank 3	0	4218
+34	6226	Drain Mana	Rank 2	0	5722,9227,9228,9229
+34	6219	Rain of Fire	Rank 2	0	5728,9231
+34	17920	Searing Pain	Rank 3	0	-
+35	18093	Pyroclasm		18073	-
+36	17951	Create Firestone	Rank 2	0	-
+36	2362	Create Spellstone	Rank 1	0	5721
+36	3700	Health Funnel	Rank 4	0	4217
+36	11687	Life Tap	Rank 4	0	-
+36	7641	Shadow Bolt	Rank 6	0	-
+38	11711	Bane of Agony	Rank 4	0	-
+38	2970	Detect Invisibility	Rank 2	0	4221,9230
+38	7651	Drain Life	Rank 4	0	-
+38	8289	Drain Soul	Rank 3	0	-
+38	18879	Siphon Life	Rank 2	18265	-
+40	20755	Create Soulstone	Rank 3	0	-
+40	1311677	Curse of the Elements	Rank 3	0	-
+40	11733	Demon Armor	Rank 3	0	-
+40	5484	Howl of Terror	Rank 1	0	-
+40	11665	Immolate	Rank 5	0	-
+40	412758	Incinerate	Rank 1	0	-
+40	18869	Shadowburn	Rank 4	17877	-
+40	1316697	Wrack	Rank 1	0	-
+42	7659	Curse of Recklessness	Rank 3	0	-
+42	11707	Curse of Weakness	Rank 5	0	-
+42	6789	Death Coil	Rank 1	0	-
+42	11683	Hellfire	Rank 2	0	-
+42	17921	Searing Pain	Rank 4	0	-
+42	11739	Shadow Ward	Rank 2	0	-
+44	11671	Corruption	Rank 5	0	-
+44	11703	Drain Mana	Rank 3	0	-
+44	11693	Health Funnel	Rank 5	0	-
+44	11659	Shadow Bolt	Rank 7	0	-
+44	11725	Subjugate Demon	Rank 2	0	-
+46	17952	Create Firestone	Rank 3	0	-
+46	11729	Create Healthstone	Rank 4	0	-
+46	11699	Drain Life	Rank 5	0	-
+46	11688	Life Tap	Rank 5	0	-
+46	11677	Rain of Fire	Rank 3	0	-
+48	11712	Bane of Agony	Rank 5	0	-
+48	18647	Banish	Rank 2	0	-
+48	18930	Conflagrate	Rank 4	17962	-
+48	17727	Create Spellstone	Rank 2	0	-
+48	18870	Shadowburn	Rank 5	17877	-
+48	18880	Siphon Life	Rank 3	18265	-
+48	6353	Soul Fire	Rank 1	0	-
+50	20756	Create Soulstone	Rank 4	0	-
+50	1311680	Curse of the Elements	Rank 4	0	-
+50	11719	Curse of Tongues	Rank 2	0	-
+50	17925	Death Coil	Rank 2	0	-
+50	11734	Demon Armor	Rank 4	0	-
+50	11743	Detect Invisibility	Rank 3	0	-
+50	11667	Immolate	Rank 6	0	-
+50	1293812	Incinerate	Rank 2	0	-
+50	17922	Searing Pain	Rank 5	0	-
+52	11708	Curse of Weakness	Rank 6	0	-
+52	11675	Drain Soul	Rank 4	0	-
+52	11694	Health Funnel	Rank 6	0	-
+52	11660	Shadow Bolt	Rank 8	0	-
+52	11740	Shadow Ward	Rank 3	0	-
+54	18931	Conflagrate	Rank 5	17962	-
+54	11672	Corruption	Rank 6	0	-
+54	11700	Drain Life	Rank 6	0	-
+54	11704	Drain Mana	Rank 4	0	-
+54	11684	Hellfire	Rank 3	0	-
+54	17928	Howl of Terror	Rank 2	0	-
+56	17953	Create Firestone	Rank 4	0	-
+56	11717	Curse of Recklessness	Rank 4	0	-
+56	6215	Fear	Rank 3	0	5729
+56	11689	Life Tap	Rank 6	0	-
+56	18871	Shadowburn	Rank 6	17877	-
+56	17924	Soul Fire	Rank 2	0	-
+58	11713	Bane of Agony	Rank 6	0	-
+58	11730	Create Healthstone	Rank 5	0	-
+58	17926	Death Coil	Rank 3	0	-
+58	11678	Rain of Fire	Rank 4	0	-
+58	17923	Searing Pain	Rank 6	0	-
+58	18881	Siphon Life	Rank 4	18265	-
+58	11726	Subjugate Demon	Rank 3	0	-
+60	603	Bane of Doom		0	4207
+60	18932	Conflagrate	Rank 6	17962	-
+60	25311	Corruption	Rank 7	0	21283
+60	20757	Create Soulstone	Rank 5	0	-
+60	17728	Create Spellstone	Rank 3	0	-
+60	11735	Demon Armor	Rank 5	0	-
+60	11695	Health Funnel	Rank 7	0	-
+60	11668	Immolate	Rank 7	0	-
+60	25309	Immolate	Rank 8	0	21282
+60	1293813	Incinerate	Rank 3	0	-
+60	437169	Portal of Summoning		0	216748
+60	18540	Ritual of Doom		0	4213
+60	11661	Shadow Bolt	Rank 9	0	-
+60	25307	Shadow Bolt	Rank 10	0	21281
+60	28610	Shadow Ward	Rank 4	0	22891

@@ -10,7 +10,7 @@ function Object:CreateTexture() return New() end
 function Object:CreateFontString() return New() end
 function Object:CreateLine() return New() end
 function Object:SetScript(n, f) self.scripts[n] = f end
-function Object:HookScript(n, f) self.scripts[n] = f end
+function Object:HookScript(n, f) local old = self.scripts[n]; self.scripts[n] = old and function(...) old(...); f(...) end or f end
 function Object:RegisterEvent(e) T.events[e] = self end
 function Object:Show() self.shown = true end
 function Object:Hide() self.shown = false end
@@ -68,3 +68,13 @@ ITEM_QUALITY_COLORS = {}
 function tinsert(t, v) table.insert(t, v) end
 C_AuctionHouse.GetReplicateItemLink = function(i) local r = T.rep[i + 1]; return r[5] end
 function Object:SetHyperlink() end
+function strsplit(sep, s)
+	local out, i = {}, 1
+	while true do
+		local j = s:find(sep, i, true)
+		if not j then out[#out + 1] = s:sub(i); break end
+		out[#out + 1] = s:sub(i, j - 1); i = j + 1
+	end
+	return unpack(out)
+end
+function Object:SetShown(v) self.shown = v and true or false end

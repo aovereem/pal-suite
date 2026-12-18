@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: GroupPal
 ## Category: Pals
-## Notes: Help for groups and dungeons: your party's roles and missing buffs, advice on every loot roll, and a prep check that comes to you: a note at vendors when your gear or bags are low, when you join a party, and at dungeon entrances. A Dungeons tab ranks dungeons for you. Works alone; CashPal adds auction prices to loot rolls, WarlockPal adds your best-in-slot upgrades per dungeon, QuestPal its quests, NotePal and MapPal take a run to your list or route you to the door.
-## Version: 0.3.2
-## OptionalDeps: CashPal, WarlockPal, QuestPal, NotePal, MapPal
+## Notes: Help for groups and dungeons: your party's roles and missing buffs, advice on every loot roll, and a prep check that comes to you: a note at vendors when your gear or bags are low, when you join a party, and at dungeon entrances. A Dungeons tab ranks dungeons for you, and a Run tab coaches each run: the route, who each boss drops upgrades for, the group's quests and what to watch out for. A Guild tab shows which guildies need the same dungeons and group quests as you (click to invite them) and their spare gear that's an upgrade for you. Works alone; CashPal adds auction prices to loot rolls, WarlockPal adds your best-in-slot upgrades per dungeon, QuestPal its quests, DropPal boss loot and pull warnings, NotePal and MapPal take a run to your list or route you to the door.
+## Version: 0.7.1
+## OptionalDeps: CashPal, WarlockPal, QuestPal, NotePal, MapPal, DropPal
 ## IconTexture: Interface\Icons\Ability_Warrior_BattleShout
 ## SavedVariables: GroupPalDB
 ## AddonCompartmentFunc: GroupPal_OnAddonCompartmentClick
@@ -17,6 +17,10 @@ Prep.lua
 Loot.lua
 Auto.lua
 Dungeons.lua
+Share.lua
+Coach.lua
+Guild.lua
+GuildTab.lua
 Window.lua
 Minimap.lua
 Core.lua

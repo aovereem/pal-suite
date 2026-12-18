@@ -66,51 +66,12 @@ check(#ns.CCT.active == 1, "seduce kept during channel even without debuff")
 Fire("UNIT_SPELLCAST_CHANNEL_STOP", "pet", "p1", 6358)
 check(#ns.CCT.active == 0, "seduce ends with channel")
 
--- weights
-local W = ns.Weights
-check(W:Profile() == "destruction", "auto profile destruction: " .. W:Profile())
-local s1 = W:Score("item:1"); local s2 = W:Score("item:2")
-out("scores", s1, s2)
-check(s1 > s2, "item 1 beats item 2")
-local s3 = W:Score("item:3")
-out("rating item 28 crit ->", s3)
-check(math.abs(s3 - 2 * 11) < 0.01, "28 crit rating = 2% at 14/1%")
-local tip = Mock and nil
-local lines = {}
-local T = setmetatable({}, { __index = function(t, k) return function(self, a, b) if k == "AddLine" or k == "AddDoubleLine" then lines[#lines+1] = tostring(a) .. " | " .. tostring(b) end end end })
-W:Fill(T, "item:1")
-for _, l in ipairs(lines) do out("   tip:", l) end
-check(lines[1] and lines[1]:find("Destruction"), "tooltip line")
-lines = {}
-W:Fill(T, "item:9")
-check(lines[1] and lines[1]:find("can't use"), "plate not usable")
 Fire("UNIT_SPELLCAST_SENT", "player", "x", "c9", 17928)
 Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c9", 17928)
 check(#ns.CCT.active == 1 and ns.CCT.active[1].guid == nil, "howl tracked as area")
-SlashCmdList.WARLOCKPAL("weights")
-SlashCmdList.WARLOCKPAL("weight crit 5")
-SlashCmdList.WARLOCKPAL("profile aff")
 SlashCmdList.WARLOCKPAL("test")
 SlashCmdList.WARLOCKPAL("")
--- level 31 Affliction: wands and off-hand
-LEVEL = 31
-SlashCmdList.WARLOCKPAL("weight reset")
-W:Changed()
-ITEMS["item:20"] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 29.7, ITEM_MOD_STAMINA_SHORT = 4 }
-ITEMS["item:21"] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 22.2, ITEM_MOD_INTELLECT_SHORT = 2, ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = 2 }
-local core = W:Score("item:20", true); local charred = W:Score("item:21", true)
-out("lvl31 aff wands", W:ProfileLabel(), core, charred)
-check(W:ProfileLabel() == "Affliction, leveling", "label shows leveling")
-check(core > charred * 1.15, "Unstable Power Core clearly beats Charred Wand while leveling")
-ITEMS["item:30"] = {}
-check(W:Score("item:30") == nil, "unloaded item gives no score")
-ITEMS["item:30"] = { ITEM_MOD_STAMINA_SHORT = 2, ITEM_MOD_INTELLECT_SHORT = 4, ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = 2 }
-check((W:Score("item:30") or 0) > 3, "same item scores once loaded (not cached empty)")
-GetInventoryItemLink = function(_, slot) if slot == 1 then return "item:30:0:0:0:0:0:0:0:31" end end
-lines = {}
-W:Fill(T, "item:30:0:0:0:0:0:0:0:0")
-for _, l in ipairs(lines) do out("   tip:", l) end
-check(lines[2] and lines[2]:find("equipped") and not lines[2]:find("vs"), "equipped item matched by ID")
+check(ns.Weights == nil and ns.Bis == nil and ns.Sheet == nil, "gear, sheet and leveling live in ClassPal now")
 -- options window
 check(WarlockPalOptions ~= nil, "options window built")
 WarlockPalOptions:Hide()
@@ -316,7 +277,7 @@ ns.db.tools.dots = nil
 check(not ns.Shell:NeedsReload(), "back on: no reload needed")
 -- every options page builds without errors
 for _, p in ipairs(ns.Shell.pages) do ns.Shell.ShowPage(p.key) end
-check(#ns.Shell.pages == 20, "20 pages: general + dock + best in slot + 16 tools + debug")
+check(#ns.Shell.pages == 17, "17 pages: general + dock + 14 tools + debug (gear and sheet are in ClassPal): " .. #ns.Shell.pages)
 check(ns.Debug:Probe():find("Nameplates:"), "debug probe runs")
 for _, l in ipairs(CHAT) do if l:find("error") then out("CHAT ERR", l); fails = fails + 1 end end
 out(fails == 0 and "ALL PASS" or (fails .. " FAILED"))

@@ -11,6 +11,8 @@
 --   Kit.Window / Kit.AddTabs        the game's window with bottom tabs
 --   Kit.Inset, Section, Row, Money, Badge, Trend, Fact, Note, Empty, Footer
 --                        what goes inside a window (see "The Pal look" below)
+--   Kit.Comm / Kit.GuildShare   sharing with other players' Pals (end of file)
+--   Kit.Tip (global PalTip)     shared item-tooltip layout + Shift line (end of file)
 -- Click rules for every Pal's minimap button: left-click = main window (or the
 -- menu when there is no window), right-click = settings, drag = move it.
 local addonName, ns = ...
@@ -19,7 +21,7 @@ ns.Kit = Kit
 
 -- Close buttons. The game's own X hides its window through HideUIPanel, which
 -- in combat goes through a protected frame and is blocked for addon windows
--- (a Pal window couldn't be closed mid-fight, 2026-12-12). Hiding our own plain
+-- (a player couldn't close DropPal mid-fight, 2026-12-12). Hiding our own plain
 -- frame directly always works, in or out of combat.
 function Kit.CloseButton(btn, frame)
 	if type(btn) == "table" and btn.SetScript then
@@ -127,7 +129,8 @@ function Kit.OnOff(v) return v and "|cff55ff55on|r" or "|cffff5555off|r" end
 -- cfg.title    shown at the top
 -- cfg.width    default 250
 -- cfg.items    rows: { label, stateFn|nil, clickFn, tooltip } or { header = "Text" };
---              { column = true } starts a second column (long menus)
+--              { column = true } starts a second column (long menus);
+--              { advanced = true }: the rows after it go behind an "Advanced..." row
 -- cfg.after    called after any row click (e.g. redraw a window)
 -- cfg.footer   function returning grey text for the bottom, or a fixed string
 -- Returns an object with :Toggle(anchor), :Open(anchor), :Refresh(), .frame
@@ -158,6 +161,34 @@ end
 
 function Kit.Menu(cfg)
 	local menu = {}
+	-- { advanced = true } in cfg.items: every row after it moves to a second,
+	-- smaller menu behind one "Advanced..." row (settings most people never change).
+	for i, item in ipairs(cfg.items) do
+		if item.advanced then
+			local main, adv = {}, {}
+			for j, it in ipairs(cfg.items) do
+				if j < i then main[#main + 1] = it elseif j > i then adv[#adv + 1] = it end
+			end
+			local sub
+			main[#main + 1] = { "Advanced...", function() return "|cffffffff>|r" end,
+				function()
+					sub:Toggle(menu.frame)
+					local m = menu.frame
+					if sub.frame and m and m.GetFrameStrata then sub.frame:SetFrameStrata(m:GetFrameStrata()) end
+				end,
+				"Settings most people never change." }
+			local after = cfg.after
+			sub = Kit.Menu({ name = (cfg.name or "PalMenu") .. "Advanced",
+				title = (cfg.title or cfg.name or "") .. " (advanced)", width = cfg.width, icon = cfg.icon,
+				items = adv, after = function()
+					if after then after() end
+					if menu.Refresh then menu.Refresh() end
+				end })
+			menu.advanced = sub
+			cfg = setmetatable({ items = main }, { __index = cfg })
+			break
+		end
+	end
 	local function Refresh()
 		local m = menu.frame
 		if not m then return end
@@ -285,6 +316,10 @@ function Kit.Menu(cfg)
 		m:SetSize(width * cols, h)
 		m:Hide()
 		m:SetScript("OnShow", Refresh)
+		m:SetScript("OnHide", function()
+			local sub = menu.advanced
+			if sub and sub.frame then sub.frame:Hide() end
+		end)
 		if UISpecialFrames then table.insert(UISpecialFrames, cfg.name) end -- Escape closes it
 		return m
 	end
@@ -518,7 +553,7 @@ function Kit.Window(cfg)
 end
 
 ---------------------------------------------------------------------------
--- The Pal look for what goes inside a window (2026-12-13): Apple's
+-- The Pal look for what goes inside a window (a player, 2026-12-13): Apple's
 -- rules (one point per screen, the deciding number biggest and lined up,
 -- details on hover) in the game's own look. Class Pals (WarlockPal...) keep
 -- their class flavour and don't have to use these.
@@ -1051,4 +1086,769 @@ if not G.watch and CreateFrame then
 			if event == "PLAYER_LOGIN" and C_Timer and C_Timer.After then C_Timer.After(5, Try) else Try() end
 		end)
 	end
+end
+
+---------------------------------------------------------------------------
+-- Sharing between players: the one way every Pal talks to other players'
+-- Pals (a player, 2026-12-16: "all pals sharing via a consistent method").
+--   Kit.Comm.New(cfg)   one hidden addon-message line for a Pal:
+--       cfg.prefix      addon message prefix (16 characters at most)
+--       cfg.channel     "GUILD" (guild only) or "GROUP" (party, raid or instance group)
+--       cfg.canSend     function -> false while the Pal's share switch is off (optional)
+--       cfg.onMessage   function(who "Name-Realm", text, channel, short name)
+--                       only for this prefix and channel, never your own echo
+--       cfg.gap         seconds between messages (default 1); messages wait
+--                       in combat and while the game blocks addon messages,
+--                       and a throttled one is tried again 3 s later
+--       cfg.onIdle      function() when everything queued has gone out (optional)
+--     net:Init()  start listening;  net:Send(text) queue one message;  net:Queued() -> n
+--     net:Clear() drop the queue;  net:Receive(prefix, text, channel, sender) what the event calls
+--   Kit.GuildShare.New(cfg) every guildie's data as one snapshot each, on top
+--       of Kit.Comm: see below.
+-- Every Pal with sharing has one "Share with my guild" (or "... my group")
+-- switch, on by default; only players running the same Pal see the data.
+---------------------------------------------------------------------------
+do
+local CM = {}
+Kit.Comm = CM
+
+local function Secret(v) return type(issecretvalue) == "function" and issecretvalue(v) or false end
+local function Clean(v) if Secret(v) then return nil end return v end
+local function Now() return (GetTime and GetTime()) or 0 end
+CM.Clean = Clean
+
+function CM.Realm()
+	local r = GetNormalizedRealmName and GetNormalizedRealmName()
+	if not r or r == "" then r = (GetRealmName and GetRealmName() or ""):gsub("[%s%-]", "") end
+	return r
+end
+-- everyone is keyed "Name-Realm", the way addon messages name their sender
+function CM.Full(name)
+	name = Clean(name)
+	if type(name) ~= "string" or name == "" then return nil end
+	if name:find("-", 1, true) then return name end
+	return name .. "-" .. CM.Realm()
+end
+function CM.NamePart(full) return ((full or ""):match("^([^-]+)") or ""):lower() end
+-- your own messages come back with the server's realm spelling: compare names only
+function CM.IsMe(who) return who ~= nil and CM.NamePart(who) == (UnitName("player") or ""):lower() end
+function CM.Short(full)
+	if not full then return "?" end
+	local name, realm = full:match("^([^-]+)-(.+)$")
+	if name and realm == CM.Realm() then return name end
+	return full
+end
+
+local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+function CM.Enc(n)
+	n = math.floor(tonumber(n) or 0)
+	if n <= 0 then return "0" end
+	local s = ""
+	while n > 0 do
+		local r = n % 36
+		s = DIGITS:sub(r + 1, r + 1) .. s
+		n = (n - r) / 36
+	end
+	return s
+end
+function CM.Dec(s) return (s and s ~= "") and tonumber(s, 36) or nil end
+function CM.Hash(s)
+	local h = #s
+	for i = 1, #s do h = (h * 31 + s:byte(i)) % 2147483629 end
+	return CM.Enc(h)
+end
+
+-- where a GROUP message goes right now, or nil when you're not in a group
+function CM.GroupChannel()
+	local inst = LE_PARTY_CATEGORY_INSTANCE or 2
+	if IsInGroup then
+		local ok, v = pcall(IsInGroup, inst)
+		if ok and Clean(v) then return "INSTANCE_CHAT" end
+	end
+	if IsInRaid and Clean(IsInRaid()) then return "RAID" end
+	if IsInGroup and Clean(IsInGroup()) then return "PARTY" end
+end
+local GROUP = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
+
+-- the guild roster: who is online, levels, classes
+local roster, rosterCount = {}, 0
+function CM.UpdateRoster()
+	if not (GetNumGuildMembers and GetGuildRosterInfo) then return end
+	local n = GetNumGuildMembers() or 0
+	local fresh = {}
+	for i = 1, n do
+		local name, _, _, level, _, _, _, _, online, _, class = GetGuildRosterInfo(i)
+		local full = CM.Full(name)
+		if full then fresh[full] = { online = Clean(online) and true or false, class = Clean(class), level = Clean(level) } end
+	end
+	roster, rosterCount = fresh, n
+end
+function CM.RosterName(who)
+	if not who then return nil end
+	if roster[who] then return who end
+	local part = CM.NamePart(who)
+	for name in pairs(roster) do if CM.NamePart(name) == part then return name end end
+end
+local function R(who) return roster[who] or roster[CM.RosterName(who) or ""] end
+function CM.RosterInfo(who) return R(who) end
+function CM.Online(who)
+	if CM.IsMe(who) then return true end
+	local r = R(who)
+	return r and r.online or false
+end
+function CM.InGuild(who)
+	if rosterCount == 0 or CM.IsMe(who) then return true end
+	return CM.RosterName(who) ~= nil
+end
+function CM.GuildKey()
+	if not (IsInGuild and IsInGuild()) then return nil end
+	local g = Clean(GetGuildInfo("player"))
+	if type(g) ~= "string" or g == "" then return nil end
+	return g .. "-" .. CM.Realm()
+end
+
+local Net = {}
+Net.__index = Net
+
+local BURST = 4 -- the game lets a few messages through at once, then about one a second
+
+function CM.New(cfg)
+	return setmetatable({ cfg = cfg, queue = {}, head = 1, waitUntil = 0, tokens = BURST, status = { sent = 0, received = 0, heard = 0 } }, Net)
+end
+
+function Net:Where()
+	if self.cfg.channel == "GROUP" then return CM.GroupChannel() end
+	return (IsInGuild and IsInGuild()) and "GUILD" or nil
+end
+
+function Net:Queued() return #self.queue - self.head + 1 end
+
+function Net:Clear()
+	self.queue, self.head = {}, 1
+	if type(self.ticker) == "table" and self.ticker.Cancel then self.ticker:Cancel() end
+	self.ticker = nil
+end
+
+-- one message out: true = done with it (sent, or broken and dropped), false = try again later
+function Net:Raw(text)
+	local ch = self:Where()
+	if not ch then return true end
+	if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return true end
+	local ok, res = pcall(C_ChatInfo.SendAddonMessage, self.cfg.prefix, text, ch)
+	if not ok then self.status.lastError = tostring(res); return true end
+	res = Clean(res)
+	-- older clients answer nothing/true/false, newer ones Enum.SendAddonMessageResult (0 = success)
+	if res == nil or res == true or res == 0 then self.status.sent = self.status.sent + 1; return true end
+	self.status.lastCode = res
+	if res == 3 or res == 8 or res == false then return false end -- throttled
+	return true
+end
+
+-- send what the tokens allow; false when sending has to stop for now
+function Net:Refill()
+	local now = Now()
+	if self.lastFill and now > self.lastFill then
+		self.tokens = math.min(BURST, self.tokens + (now - self.lastFill) / (self.cfg.gap or 1))
+	end
+	self.lastFill = now
+end
+
+function Net:Pump()
+	self:Refill()
+	if (self.cfg.canSend and not self.cfg.canSend()) or not self:Where() then
+		self.queue, self.head = {}, 1
+		return false
+	end
+	if Now() < self.waitUntil or (InCombatLockdown and InCombatLockdown()) then return false end
+	if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return false end
+	while self.head <= #self.queue and self.tokens >= 1 do
+		if self:Raw(self.queue[self.head]) then
+			self.head = self.head + 1
+			self.tokens = self.tokens - 1
+		else
+			self.waitUntil = Now() + 3 -- throttled: the same message again shortly
+			self.tokens = 0
+			return false
+		end
+	end
+	return true
+end
+
+-- every `gap` seconds: one more token, send, and say when the queue has emptied
+function Net:Tick()
+	local before = self.lastFill
+	self:Refill()
+	if before == self.lastFill then self.tokens = math.min(BURST, self.tokens + 1) end -- the clock didn't move (tests)
+	self:Pump()
+	if self.head > #self.queue then
+		self:Clear()
+		if self.cfg.onIdle then pcall(self.cfg.onIdle) end
+	end
+end
+
+function Net:Send(text)
+	if type(text) ~= "string" or text == "" then return false end
+	if self.cfg.canSend and not self.cfg.canSend() then return false end
+	if not self:Where() then return false end
+	self.queue[#self.queue + 1] = text
+	self:Pump()
+	if not self.ticker and C_Timer and C_Timer.NewTicker then
+		self.ticker = C_Timer.NewTicker(self.cfg.gap or 1, function() pcall(self.Tick, self) end) or true
+	end
+	return true
+end
+
+function Net:Receive(prefix, text, channel, sender)
+	if Clean(prefix) ~= self.cfg.prefix then return end
+	text, channel = Clean(text), Clean(channel)
+	if type(text) ~= "string" then return end
+	if self.cfg.channel == "GROUP" then
+		if not GROUP[channel] then return end
+	elseif channel ~= "GUILD" then return end
+	local who = CM.Full(sender)
+	if not who or CM.IsMe(who) then return end
+	self.status.heard = (self.status.heard or 0) + 1
+	if self.cfg.onMessage then self.cfg.onMessage(who, text, channel, (who:match("^([^-]+)"))) end
+end
+
+function Net:Init()
+	if self.frame then return end
+	if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, self.cfg.prefix)
+	elseif RegisterAddonMessagePrefix then pcall(RegisterAddonMessagePrefix, self.cfg.prefix) end
+	local f = CreateFrame("Frame")
+	self.frame = f
+	pcall(f.RegisterEvent, f, "CHAT_MSG_ADDON")
+	if self.cfg.channel ~= "GROUP" then pcall(f.RegisterEvent, f, "GUILD_ROSTER_UPDATE") end
+	f:SetScript("OnEvent", function(_, event, ...)
+		if event == "GUILD_ROSTER_UPDATE" then
+			pcall(CM.UpdateRoster)
+			if self.cfg.onRoster then pcall(self.cfg.onRoster) end
+			return
+		end
+		local ok, err = pcall(self.Receive, self, ...)
+		if not ok then self.status.lastError = tostring(err) end
+	end)
+	-- no ticker on this client: pump from OnUpdate instead
+	if not (C_Timer and C_Timer.NewTicker) then
+		local acc = 0
+		f:SetScript("OnUpdate", function(_, elapsed)
+			acc = acc + (elapsed or 0)
+			if acc < (self.cfg.gap or 1) then return end
+			acc = 0
+			if self.head <= #self.queue or self.ticker then pcall(self.Tick, self) end
+		end)
+	end
+end
+end
+
+---------------------------------------------------------------------------
+-- Kit.GuildShare: every guildie's data as one snapshot each, kept per guild.
+--   local share = ns.Kit.GuildShare.New({
+--       prefix  = "GroupPalG", version = "0.7.0",
+--       root    = function() return db.guild end,  -- root.guilds[guild-realm].members[who] = { t, hash, ver, p }
+--       enabled = function() return db.settings.guildShare end, -- off: you still receive, you don't send
+--       build   = function() return payloadString end,
+--       parse   = function(payload) return table end,       -- stored as members[who].p
+--       changed = function() end,
+--   })
+--   share:Init(); share:Hello() at login; share:Publish() when your data may have changed;
+--   share:Members() -> { { who, p, online, me, level, class } }; share:Mine(); share:Forget()
+-- Messages: V:<hash>:<ver> "mine is <hash>"; W "who's there?"; R:<who>:<hash> "<who>, send yours";
+-- D:<hash>:<n>:<total>:<200 chars> the data, to the whole guild (same as CraftPal 1.0.3+).
+---------------------------------------------------------------------------
+do
+local CM = Kit.Comm
+local GS = setmetatable({}, { __index = CM }) -- GS.Full, GS.Short, GS.Enc... are Kit.Comm's
+Kit.GuildShare = GS
+
+local CHUNK, ANNOUNCE_GAP = 200, 120
+local function After(s, fn) if C_Timer and C_Timer.After then C_Timer.After(s, fn) end end
+local function Now() return (GetTime and GetTime()) or 0 end
+
+local Share = {}
+Share.__index = Share
+
+function GS.New(cfg)
+	local s = setmetatable({ cfg = cfg, asked = {}, incoming = {}, lastDump = {}, answered = {}, lastAnnounce = 0, versions = {} }, Share)
+	s.net = CM.New({ prefix = cfg.prefix, channel = "GUILD", canSend = cfg.enabled,
+		onMessage = function(who, text) s:OnMessage(who, text) end,
+		onRoster = function() if cfg.changed then pcall(cfg.changed) end end })
+	s.status = s.net.status
+	return s
+end
+
+function Share:Init()
+	self.net:Init()
+	if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) elseif GuildRoster then pcall(GuildRoster) end
+end
+
+function Share:Guild()
+	local key = CM.GuildKey()
+	local root = key and self.cfg.root()
+	if not root then return nil end
+	root.guilds = root.guilds or {}
+	local g = root.guilds[key]
+	if not g then g = { members = {} }; root.guilds[key] = g end
+	return g
+end
+
+function Share:Store(who, payload, hash, ver)
+	local g = self:Guild()
+	if not g or not who then return false end
+	local ok, p = pcall(self.cfg.parse, payload)
+	if not ok then return false end
+	g.members[who] = { t = time(), hash = hash, ver = ver, p = p }
+	if self.cfg.changed then pcall(self.cfg.changed) end
+	return true
+end
+
+function Share:Forget()
+	local key = CM.GuildKey()
+	local root = self.cfg.root()
+	if key and root and root.guilds then root.guilds[key] = nil end
+	self:Publish(true)
+end
+
+function Share:Members()
+	local g = self:Guild()
+	local out = {}
+	if not g then return out end
+	for who, m in pairs(g.members) do
+		if m.p and CM.InGuild(who) then
+			local r = CM.RosterInfo(who)
+			out[#out + 1] = { who = who, p = m.p, online = CM.Online(who), me = CM.IsMe(who),
+				level = (r and tonumber(r.level)) or (m.p.lvl) or 0, class = m.p.cls or (r and r.class) }
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.me ~= b.me then return a.me end
+		if a.online ~= b.online then return a.online end
+		return a.who < b.who
+	end)
+	return out
+end
+
+function Share:Mine()
+	local g = self:Guild()
+	local m = g and g.members[CM.Full(UnitName("player"))]
+	return m and m.p
+end
+
+-- Rebuild your payload; tell the guild (at most every 2 min) when it changed.
+function Share:Publish(force)
+	local ok, payload = pcall(self.cfg.build)
+	if not ok or type(payload) ~= "string" then return end
+	local hash = CM.Hash(payload)
+	local changed = hash ~= self.myHash
+	self.myHash = hash
+	local g, me = self:Guild(), CM.Full(UnitName("player"))
+	if g then
+		for who in pairs(g.members) do if who ~= me and CM.IsMe(who) then g.members[who] = nil end end
+		if force or changed or not g.members[me] or g.members[me].hash ~= hash then self:Store(me, payload, hash, self.cfg.version) end
+	end
+	if changed and self.ready then self:Announce() end
+	return payload, hash
+end
+
+function Share:SendVersion()
+	if not self.myHash then self:Publish() end
+	if not self.myHash then return end
+	self.lastAnnounce = Now()
+	self.net:Send(("V:%s:%s"):format(self.myHash, self.cfg.version or "0"))
+end
+
+function Share:Announce()
+	if self.announcePending then return end
+	self.announcePending = true
+	After(math.max(5, ANNOUNCE_GAP - (Now() - self.lastAnnounce)), function()
+		self.announcePending = false
+		pcall(self.SendVersion, self)
+	end)
+end
+
+function Share:Hello()
+	self.ready = true
+	self:Publish()
+	self:SendVersion()
+	self.net:Send("W")
+	self.status.lastHello = time()
+end
+
+function Share:SendDump()
+	if self.cfg.enabled and not self.cfg.enabled() then return end
+	local payload, hash = self:Publish()
+	if not payload then return end
+	local now = Now()
+	if self.lastDump.hash == hash and now - (self.lastDump.t or 0) < 30 then return end
+	self.lastDump.hash, self.lastDump.t = hash, now
+	local total = math.max(1, math.ceil(#payload / CHUNK))
+	for n = 1, total do
+		self.net:Send(("D:%s:%d:%d:%s"):format(hash, n, total, payload:sub((n - 1) * CHUNK + 1, n * CHUNK)))
+	end
+end
+
+function Share:Wanted(who, hash)
+	local g = self:Guild()
+	local m = g and g.members[who]
+	return not (m and m.hash == hash)
+end
+
+function Share:OnMessage(who, text)
+	local kind = text:sub(1, 1)
+	if kind == "V" then
+		local hash, ver = text:match("^V:(%w+):?(.*)$")
+		if not hash then return end
+		self.versions[who] = ver
+		if not self:Wanted(who, hash) or self.asked[who] == hash then return end
+		self.asked[who] = hash
+		After(1 + math.random() * 4, function()
+			local inc = self.incoming[who]
+			if self:Wanted(who, hash) and not (inc and inc.hash == hash) then self.net:Send(("R:%s:%s"):format(who, hash)) end
+		end)
+	elseif text == "W" then
+		local now = Now()
+		if self.answered.t and now - self.answered.t < 20 then return end
+		self.answered.t = now
+		After(1 + math.random() * 6, function() pcall(self.SendVersion, self) end)
+	elseif kind == "R" then
+		local target, hash = text:match("^R:([^:]+):(%w+)$")
+		if target and CM.IsMe(target) then
+			if self.lastDump.hash ~= hash then self.lastDump.t = nil end
+			pcall(self.SendDump, self)
+		end
+	elseif kind == "D" then
+		local hash, n, total, chunk = text:match("^D:(%w+):(%d+):(%d+):(.*)$")
+		n, total = tonumber(n), tonumber(total)
+		if not (hash and n and total and total >= 1 and total <= 200 and n >= 1 and n <= total) then return end
+		if not self:Wanted(who, hash) then return end
+		local inc = self.incoming[who]
+		if not inc or inc.hash ~= hash or inc.total ~= total then
+			inc = { hash = hash, total = total, parts = {}, got = 0 }
+			self.incoming[who] = inc
+		end
+		if not inc.parts[n] then inc.parts[n] = chunk; inc.got = inc.got + 1 end
+		if inc.got < total then return end
+		self.incoming[who] = nil
+		local payload = table.concat(inc.parts, "", 1, total)
+		if CM.Hash(payload) ~= hash then self.asked[who] = nil return end
+		self:Store(who, payload, hash, self.versions[who])
+	end
+end
+end
+
+---------------------------------------------------------------------------
+-- Kit.Tip / global PalTip: shared item-tooltip layout (was PalTip.lua).
+-- PalTip: the parts of an item tooltip every Pal shares. Part of PalKit, so every
+-- Pal has it (WarlockPal's fork loads the same code from its PalTip.lua).
+-- Whichever Pal loads first sets it up; a newer version upgrades it. It works the same with one Pal installed or all of them.
+--   PalTip.More(tip, what)  this Pal has details behind Shift ("price details").
+--                           One line at the very bottom of the tooltip then says
+--                           "Hold Shift: price details, more drops", once.
+--   PalTip.Shift()          is Shift held (show the details in your own section)
+--   PalTip.Money(copper)    coins with silver and copper in fixed-width columns,
+--                           so prices on the right line up under each other
+--   PalTip.Pad(text, px)    right-align text in a column px wide
+--   PalTip.PadRight(text, px)  left-align text in a column px wide
+--   PalTip.Num(text)        a plain number on the right, its digits lined up
+--                           with the copper digits of the prices above it
+--   PalTip.Width(text)      how wide text is in the tooltip font (nil if unknown)
+--   PalTip.Ask(id)          ask the game to load an item, at most once a minute per
+--                           item (asking again and again for an item that never
+--                           loads keeps the game busy and makes tooltips flicker)
+--   PalTip.Failed(ok)       true for a GET_ITEM_INFO_RECEIVED that loaded nothing:
+--                           don't redraw on those, or the redraw asks again
+---------------------------------------------------------------------------
+do
+local function SetupPalTip(addonName)
+local VERSION = 4
+
+local P = rawget(_G, "PalTip")
+if type(P) == "table" and (P.version or 0) >= VERSION then return end
+P = type(P) == "table" and P or {}
+_G.PalTip = P
+P.version = VERSION
+P.has = P.has or setmetatable({}, { __mode = "k" })    -- tip -> { "price details", ... }
+P.hinted = P.hinted or setmetatable({}, { __mode = "k" })
+P.keys = P.keys or {}                                    -- each Pal's "filled for this item" field
+P.BLANK = "Interface\\AddOns\\" .. tostring(addonName) .. "\\PalTip"
+
+function P.Shift() return IsShiftKeyDown and IsShiftKeyDown() and true or false end
+
+-- A Pal's field that stops it filling the same tooltip twice; cleared before a redraw.
+function P.Track(key) P.keys[key] = true end
+
+function P.More(tip, what)
+	if not tip then return end
+	local list = P.has[tip]
+	if not list then list = {}; P.has[tip] = list end
+	for _, w in ipairs(list) do if w == what then return end end
+	list[#list + 1] = what
+end
+
+---------------------------------------------------------------------------
+-- Columns: measure text in the tooltip font, pad with an empty picture
+---------------------------------------------------------------------------
+local measure
+function P.Width(text)
+	if not measure then
+		if type(CreateFrame) ~= "function" or not UIParent then return nil end
+		local ok, f = pcall(CreateFrame, "Frame", nil, UIParent)
+		if not ok or type(f) ~= "table" or type(f.CreateFontString) ~= "function" then return nil end
+		if f.Hide then f:Hide() end
+		measure = f:CreateFontString(nil, "OVERLAY")
+		if type(measure) ~= "table" then measure = nil; return nil end
+		local font = rawget(_G, "GameTooltipText")
+		if font and measure.SetFontObject then pcall(measure.SetFontObject, measure, font) end
+	end
+	if type(measure.GetStringWidth) ~= "function" then return nil end
+	measure:SetText(text or "")
+	local w = measure:GetStringWidth()
+	return type(w) == "number" and w > 0 and w or nil
+end
+
+local function Space(px)
+	px = math.floor((px or 0) + 0.5)
+	if px < 1 then return "" end
+	return ("|T%s:1:%d|t"):format(P.BLANK, px)
+end
+P.Space = Space
+
+function P.Pad(text, px)
+	local w = px and P.Width(text)
+	return w and (Space(px - w) .. text) or text
+end
+
+function P.PadRight(text, px)
+	local w = px and P.Width(text)
+	return w and (text .. Space(px - w)) or text
+end
+
+-- The widest of several texts (for a column), or nil.
+function P.MaxWidth(list)
+	local best
+	for _, t in ipairs(list) do
+		local w = P.Width(t)
+		if w and (not best or w > best) then best = w end
+	end
+	return best
+end
+
+local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:0:0:2:0|t"
+local GOLD, SILVER, COPPER = COIN:format("Gold"), COIN:format("Silver"), COIN:format("Copper")
+local function Thousands(n)
+	local s = tostring(n)
+	while true do
+		local r, k = s:gsub("^(%d+)(%d%d%d)", "%1,%2")
+		s = r
+		if k == 0 then return s end
+	end
+end
+
+-- 10082 -> "1(g)  0(s) 82(c)": once a bigger coin shows, the smaller ones always
+-- show too (0 included), each in a column as wide as "99", so the coin pictures
+-- of every price in a tooltip sit under each other.
+function P.Money(copper)
+	copper = tonumber(copper)
+	if not copper then return "-" end
+	copper = math.floor(copper + 0.5)
+	local neg = copper < 0
+	if neg then copper = -copper end
+	local g, s, c = math.floor(copper / 10000), math.floor((copper % 10000) / 100), copper % 100
+	local cw, sw = P.Width("99" .. COPPER), P.Width("99" .. SILVER)
+	local out
+	if g > 0 then
+		out = Thousands(g) .. GOLD .. " " .. P.Pad(s .. SILVER, sw) .. " " .. P.Pad(c .. COPPER, cw)
+	elseif s > 0 then
+		out = P.Pad(s .. SILVER, sw) .. " " .. P.Pad(c .. COPPER, cw)
+	else
+		out = P.Pad(c .. COPPER, cw)
+	end
+	return (neg and "-" or "") .. out
+end
+
+-- "21" ends where a price's copper number ends: the coin picture's room is left empty.
+function P.Num(text)
+	text = tostring(text or "")
+	local w = P.Width(COPPER)
+	return w and (text .. Space(w)) or text
+end
+
+---------------------------------------------------------------------------
+-- The one Shift line, after every Pal has added its part
+---------------------------------------------------------------------------
+function P.Finish(tip)
+	local list = tip and P.has[tip]
+	if not list or #list == 0 or P.hinted[tip] or P.Shift() then return end
+	P.hinted[tip] = true
+	tip:AddLine("Hold Shift: " .. table.concat(list, ", "), 0.5, 0.5, 0.5)
+	tip:Show()
+end
+
+---------------------------------------------------------------------------
+-- Item loads: ask once a minute at most; failed loads are not news
+---------------------------------------------------------------------------
+P.asked = P.asked or {}
+function P.Ask(id)
+	if id == nil then return end
+	local now = GetTime and GetTime() or 0
+	local last = P.asked[id]
+	if last and now - last < 60 then return end
+	P.asked[id] = now
+	if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+end
+function P.Failed(ok) return ok == false end
+
+---------------------------------------------------------------------------
+-- Flicker watch: an item tooltip that keeps going back to "Retrieving item
+-- information" is reported once a session (to the error list), with which items
+-- were loading and which addon asked for them, so the cause can be found.
+---------------------------------------------------------------------------
+local function W() return P.watch end
+local function Report(flips, secs)
+	local w = W()
+	if w.reported then return end
+	w.reported = true
+	local loads, n = {}, 0
+	for id, c in pairs(w.gii) do loads[#loads + 1] = { id = id, c = c }; n = n + c.all end
+	table.sort(loads, function(a, b) return a.c.all > b.c.all end)
+	local parts = {}
+	for i = 1, math.min(6, #loads) do
+		local c = loads[i].c
+		parts[#parts + 1] = ("%s x%d%s%s"):format(tostring(loads[i].id), c.all, c.fail > 0 and (" (" .. c.fail .. " failed)") or "",
+			w.who[loads[i].id] and (" asked by " .. w.who[loads[i].id]) or "")
+	end
+	local msg = ("PalTip: an item tooltip flickered to \"Retrieving item information\" %d times in %.0fs. Item loads in the last 10s: %d%s. Tooltip data updates: %d."):format(
+		flips, secs, n, #parts > 0 and (" (" .. table.concat(parts, "; ") .. ")") or "", w.tdu)
+	if geterrorhandler then pcall(geterrorhandler(), msg) end
+end
+P.Report = Report
+
+function P.Watch(tip, data)
+	local w = W()
+	if not w or w.reported or not tip then return end
+	-- only flips of the SAME item count: sweeping the mouse over items the game
+	-- hasn't loaded yet shows "Retrieving..." once per item, which is normal
+	local id = type(data) == "table" and data.id or nil
+	if id == nil and tip.GetItem then
+		local ok, _, link = pcall(tip.GetItem, tip)
+		id = ok and type(link) == "string" and link:match("item:(%d+)") or nil
+	end
+	id = id and tonumber(id) or id
+	if id ~= w.id then w.id, w.was, w.flips, w.t0 = id, nil, 0, nil end
+	local name = tip.GetName and tip:GetName()
+	local line = name and rawget(_G, name .. "TextLeft1")
+	local text = line and line.GetText and line:GetText()
+	local secret = rawget(_G, "issecretvalue")
+	if text == nil or (secret and secret(text)) then return end
+	local retrieving = text == (rawget(_G, "RETRIEVING_ITEM_INFO") or "Retrieving item information")
+	local now = GetTime and GetTime() or 0
+	if w.was ~= nil and w.was ~= retrieving then
+		if now - (w.t0 or 0) > 3 then w.t0, w.flips = now, 0 end
+		w.flips = w.flips + 1
+		if w.flips >= 6 then Report(w.flips, now - w.t0) end
+	end
+	w.was = retrieving
+end
+
+local function Cleared(tip)
+	P.has[tip] = nil
+	P.hinted[tip] = nil
+end
+
+-- Shift pressed or let go over an item that has details: draw it again.
+function P.Redraw(tip)
+	if not (tip and tip.IsShown and tip:IsShown() and P.has[tip]) then return end
+	local owner = tip.GetOwner and tip:GetOwner()
+	local protected = owner and owner.IsProtected and owner:IsProtected()
+	if protected and InCombatLockdown and InCombatLockdown() then return end
+	for key in pairs(P.keys) do tip[key] = nil end
+	if tip.RefreshData then
+		pcall(tip.RefreshData, tip)
+	elseif owner and not protected and owner.GetScript then
+		local onEnter = owner:GetScript("OnEnter")
+		if onEnter then pcall(onEnter, owner) end
+	end
+end
+
+if not P.started then
+	P.started = true
+	local tips = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2" }
+	for _, name in ipairs(tips) do
+		local tip = rawget(_G, name)
+		if type(tip) == "table" and type(tip.HookScript) == "function" then
+			pcall(tip.HookScript, tip, "OnTooltipCleared", function(self) Cleared(self) end)
+		end
+	end
+	-- Added after every Pal's own part: Pals hook in up to PLAYER_LOGIN, this
+	-- goes in on the frame after, so the line always comes last.
+	local function AddLast()
+		if P.added then return end
+		P.added = true
+		local TDP = rawget(_G, "TooltipDataProcessor")
+		if TDP and TDP.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+			TDP.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tip, data) pcall(P.Finish, tip); pcall(P.Watch, tip, data) end)
+		else
+			for _, name in ipairs(tips) do
+				local tip = rawget(_G, name)
+				if type(tip) == "table" and type(tip.HookScript) == "function" then
+					tip:HookScript("OnTooltipSetItem", function(self) pcall(P.Finish, self); pcall(P.Watch, self) end)
+				end
+			end
+		end
+	end
+	P.AddLast = AddLast
+	if type(CreateFrame) == "function" then
+		local f = CreateFrame("Frame")
+		if type(f) == "table" and f.RegisterEvent then
+			f:RegisterEvent("PLAYER_LOGIN")
+			f:RegisterEvent("MODIFIER_STATE_CHANGED")
+			f:SetScript("OnEvent", function(_, event, key)
+				if event == "PLAYER_LOGIN" then
+					if C_Timer and C_Timer.After then C_Timer.After(0, AddLast) else AddLast() end
+				elseif key == "LSHIFT" or key == "RSHIFT" then
+					P.Redraw(rawget(_G, "GameTooltip"))
+					P.Redraw(rawget(_G, "ItemRefTooltip"))
+				end
+			end)
+		end
+	end
+	if IsLoggedIn and IsLoggedIn() and C_Timer and C_Timer.After then C_Timer.After(0, AddLast) end
+end
+
+-- The flicker watch's counts (set up once, also when a newer copy upgrades an older one)
+if not P.watch then
+	P.watch = { gii = {}, who = {}, tdu = 0, flips = 0 }
+	if type(CreateFrame) == "function" then
+		local f = CreateFrame("Frame")
+		if type(f) == "table" and f.RegisterEvent then
+			pcall(f.RegisterEvent, f, "GET_ITEM_INFO_RECEIVED")
+			pcall(f.RegisterEvent, f, "TOOLTIP_DATA_UPDATE")
+			f:SetScript("OnEvent", function(_, event, id, ok)
+				local w = P.watch
+				if w.reported then return end
+				local now = GetTime and GetTime() or 0
+				if now - (w.since or 0) > 10 then w.since, w.gii, w.tdu = now, {}, 0 end -- counts cover the last 10s or so
+				if event == "TOOLTIP_DATA_UPDATE" then w.tdu = w.tdu + 1; return end
+				if id == nil then return end
+				local c = w.gii[id]
+				if not c then c = { all = 0, fail = 0 }; w.gii[id] = c end
+				c.all = c.all + 1
+				if ok == false then c.fail = c.fail + 1 end
+			end)
+		end
+	end
+	-- who asks for item loads: the addon folder of the caller (first few asks per item only)
+	if hooksecurefunc and C_Item and C_Item.RequestLoadItemDataByID then
+		pcall(hooksecurefunc, C_Item, "RequestLoadItemDataByID", function(id)
+			local w = P.watch
+			if w.reported or id == nil or w.who[id] or not debugstack then return end
+			local ok, st = pcall(debugstack, 2, 4, 0)
+			local who = ok and type(st) == "string" and st:match("AddOns[/\\]([^/\\]+)[/\\]")
+			if who and who ~= "PalTip" then w.who[id] = who end
+		end)
+	end
+end
+end
+SetupPalTip(addonName)
+Kit.Tip = rawget(_G, "PalTip")
 end

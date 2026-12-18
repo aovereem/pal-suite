@@ -18,6 +18,40 @@ function C.IsSecret(...)
 	return false
 end
 
+-- Some tables the game hands back can't be read by addon code at all
+-- (nameplates in battlegrounds and raids, item stats or spell costs in
+-- combat). Even looping over one throws "attempted to iterate a table that
+-- cannot be accessed while tainted", hundreds of times a minute in a busy
+-- battleground. C.Copy returns a plain copy that is safe to loop over, or nil
+-- when the table is off limits. all = copy every key (pairs), else 1..n.
+local function CopyInto(t, out, all)
+	if all then
+		for k, v in pairs(t) do out[k] = v end
+	else
+		for i, v in ipairs(t) do out[i] = v end
+	end
+end
+
+function C.Copy(t, all)
+	if type(t) ~= "table" or C.IsSecret(t) then return nil end
+	local can = _G.canaccesstable
+	if can then
+		local ok, yes = pcall(can, t)
+		if ok and yes == false then return nil end
+	end
+	local out = {}
+	if not pcall(CopyInto, t, out, all) then return nil end
+	return out
+end
+
+-- A field of a game table, or nil when it can't be read.
+local function Index(t, k) return t[k] end
+function C.Field(t, k)
+	if type(t) ~= "table" then return nil end
+	local ok, v = pcall(Index, t, k)
+	if ok and not C.IsSecret(v) then return v end
+end
+
 function C.SpellName(spell)
 	if C_Spell and C_Spell.GetSpellName then
 		local name = C_Spell.GetSpellName(spell)
@@ -69,10 +103,12 @@ function C.SpellText(id)
 
 	if C_TooltipInfo and C_TooltipInfo.GetSpellByID then
 		local data = C_TooltipInfo.GetSpellByID(id)
-		if data and data.lines then
+		local lines = C.Copy(C.Field(data, "lines"))
+		if lines then
 			local out = {}
-			for _, line in ipairs(data.lines) do
-				if line.leftText then out[#out + 1] = line.leftText end
+			for _, line in ipairs(lines) do
+				local text = C.Field(line, "leftText")
+				if type(text) == "string" then out[#out + 1] = text end
 			end
 			return table.concat(out, "\n")
 		end
@@ -92,6 +128,39 @@ function C.SpellText(id)
 	end
 	scanTip:Hide()
 	return table.concat(out, "\n")
+end
+
+-- Text lines of an equipped item's tooltip (e.g. slot 16 = main hand),
+-- or nil if the game won't say.
+function C.InventoryLines(slot)
+	if C_TooltipInfo and C_TooltipInfo.GetInventoryItem then
+		local ok, data = pcall(C_TooltipInfo.GetInventoryItem, "player", slot)
+		local lines = ok and C.Copy(C.Field(data, "lines"))
+		if lines then
+			local out = {}
+			for _, line in ipairs(lines) do
+				local text = C.Field(line, "leftText")
+				if type(text) == "string" and not C.IsSecret(text) then out[#out + 1] = text end
+			end
+			if #out > 0 then return out end
+		end
+	end
+	if not scanTip then
+		scanTip = CreateFrame("GameTooltip", "WarlockPalScanTip", nil, "GameTooltipTemplate")
+	end
+	scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
+	scanTip:ClearLines()
+	local ok = pcall(scanTip.SetInventoryItem, scanTip, "player", slot)
+	local out = {}
+	if ok then
+		for i = 1, scanTip:NumLines() do
+			local fs = _G["WarlockPalScanTipTextLeft" .. i]
+			local text = fs and fs:GetText()
+			if type(text) == "string" and not C.IsSecret(text) then out[#out + 1] = text end
+		end
+	end
+	scanTip:Hide()
+	return #out > 0 and out or nil
 end
 
 local HIDDEN = { hidden = true }

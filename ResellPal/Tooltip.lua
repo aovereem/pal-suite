@@ -1,4 +1,6 @@
 -- Item tooltips: how many sell a day, the usual price, and what to list one at now.
+-- With CashPal installed this only shows when CashPal says the auction house is the
+-- best way to turn the item into gold (Shift shows it always).
 local _, ns = ...
 local U, F, S = ns.U, ns.F, ns.Scan
 local T = {}
@@ -15,9 +17,18 @@ end
 
 -- While a scan is being read, numbers can move from one hover to the next: say so.
 local function Busy(tip)
-	if S.progress then
+	if S.progress and PalTip.Shift() then
 		tip:AddLine(("   |cff9d9d9dUpdating from your scan... %d%%|r"):format(math.floor((S.progress or 0) * 100)))
 	end
+end
+
+-- CashPal (when installed) picks vendor, disenchant or auction house per item.
+-- No CashPal, or CashPal has no verdict: show as usual.
+local function AHLoses(tip, id)
+	local api = rawget(_G, "CashPalAPI")
+	if not (api and type(api.Best) == "function") then return false end
+	local ok, best = pcall(api.Best, tip, id)
+	return ok and best ~= nil and best ~= "ah"
 end
 
 local function OnItem(tip, data)
@@ -25,6 +36,8 @@ local function OnItem(tip, data)
 	if tip ~= GameTooltip and tip ~= ItemRefTooltip then return end
 	local id = IdFrom(tip, data)
 	if not id or tip.resellPalFor == id then return end
+	local shift = PalTip.Shift()
+	if not shift and AHLoses(tip, id) then return end
 	-- a suffix item: what this exact suffix sells for (the game's suggestion may follow a cheaper one)
 	local link = tip.GetItem and select(2, tip:GetItem())
 	local key = F.VariantKey(link)
@@ -42,11 +55,20 @@ local function OnItem(tip, data)
 	tip.resellPalFor = id
 	local ladder, _, middle = S.Ladder(id, st)
 	ns.Kit.TipHead(tip, "ResellPal", ("sells %.0f a day"):format(st.perDay))
-	tip:AddDoubleLine("   Usual price" .. (F.Falling(st, middle) and ("  " .. ns.Kit.Badge("down", "falling")) or ""), PalTip.Money(st.usual), 0.85, 0.85, 0.85, 1, 1, 1)
-	tip:AddDoubleLine("   List one at", PalTip.Money(F.RelistPrice(ladder, st.usual)), 0.85, 0.85, 0.85, 1, 1, 1)
+	local falling = F.Falling(st, middle) and ("  " .. ns.Kit.Badge("down", "falling")) or ""
+	-- short form: what to list it at; Shift adds the usual price
+	if shift then
+		tip:AddDoubleLine("   Usual price" .. falling, PalTip.Money(st.usual), 0.85, 0.85, 0.85, 1, 1, 1)
+		falling = ""
+	else
+		PalTip.More(tip, "price details")
+	end
+	tip:AddDoubleLine("   List one at" .. falling, PalTip.Money(F.RelistPrice(ladder, st.usual)), 0.85, 0.85, 0.85, 1, 1, 1)
 	Busy(tip)
 	tip:Show()
 end
+
+T.OnItem = OnItem
 
 function T.Init()
 	if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then

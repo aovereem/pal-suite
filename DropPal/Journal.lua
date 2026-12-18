@@ -69,6 +69,171 @@ local function LevelText(d)
 	return "level " .. d.level
 end
 
+---------------------------------------------------------------------------
+-- Dungeons hide who your target is (name and ID are secret there). We still know which dungeon you're in,
+-- and the game still shares some of the target's details, so offer that dungeon's creatures that fit.
+---------------------------------------------------------------------------
+
+local RANKS_FOR = { normal = { [0] = true }, minus = { [0] = true }, trivial = { [0] = true },
+	elite = { [1] = true, [3] = true }, worldboss = { [1] = true, [3] = true },
+	rare = { [2] = true, [4] = true }, rareelite = { [2] = true, [4] = true } }
+local encounter       -- the boss fight going on, when the game shares its name
+local byZone          -- zone field -> { npc ids }
+
+local function Readable(fn, ...)
+	if type(fn) ~= "function" then return nil end
+	local ok, v = pcall(fn, ...)
+	if ok and v ~= nil and not Secret(v) then return v end
+end
+
+-- the dungeon you're in, as a zone field of Enemies.lua ("59"), plus its name
+local function DungeonZone()
+	local okI, name, itype, _, _, _, _, _, mapID = pcall(GetInstanceInfo)
+	if not okI or not (itype == "party" or itype == "raid") then return nil end
+	-- Forever's own dungeons: by the game's map id, which doesn't depend on how the name is written
+	local fz = ns.foreverZones and type(mapID) == "number" and not Secret(mapID) and ns.foreverZones[mapID]
+	if fz then return tostring(fz), ns.enemyZones[fz] end
+	if not name or Secret(name) then return nil end
+	local names = { name, Readable(GetRealZoneText) }
+	for _, want in ipairs(names) do
+		for i, z in ipairs(ns.enemyZones or {}) do if z == want then return tostring(i), z end end
+		local a = ns.enemyZoneAlias and ns.enemyZoneAlias[want]
+		if a then return tostring(a), ns.enemyZones[a] end
+	end
+	return nil, name
+end
+
+local function ZoneList(zone)
+	if not byZone then
+		byZone = {}
+		local pat = "^" .. ("[^|]*|"):rep(11) .. "([^|]*)"
+		for id, raw in pairs(ns.enemies or {}) do
+			local z = raw:match(pat)
+			if z and z ~= "" then
+				byZone[z] = byZone[z] or {}
+				table.insert(byZone[z], id)
+			end
+		end
+	end
+	return byZone[zone] or {}
+end
+
+local function Levels(d)
+	local lo, hi = (d.level or ""):match("^(%d+)%-(%d+)$")
+	lo = tonumber(lo or d.level); hi = tonumber(hi or d.level) or lo
+	return lo, hi
+end
+
+-- the creature of your dungeon with this name (a boss fight's name), or nil
+function W.FindBoss(name)
+	if type(name) ~= "string" or Secret(name) or name == "" then return nil end
+	local zone = DungeonZone()
+	if not zone then return nil end
+	local best
+	for _, id in ipairs(ZoneList(zone)) do
+		local d = E().Get(id)
+		if d and d.name == name and (not best or (d.rank or 0) > (E().Get(best).rank or 0)) then best = id end
+	end
+	return best
+end
+
+-- creatures of your dungeon that fit what the game still says about `unit`; nil when you're not in a known dungeon
+function W.Candidates(unit)
+	local zone, zname = DungeonZone()
+	if not zone then return nil, zname end
+	local class = Readable(UnitClassification, unit)
+	local lv = Readable(UnitLevel, unit)
+	local ctype = Readable(UnitCreatureType, unit)
+	local ranks = class and RANKS_FOR[class]
+	local out = {}
+	for _, id in ipairs(ZoneList(zone)) do
+		local d = E().Get(id)
+		local fits = d ~= nil
+		if fits and ranks and not ranks[d.rank or 0] then fits = false end
+		if fits and type(lv) == "number" and lv > 0 then
+			local lo, hi = Levels(d)
+			if lo and (lv < lo - 1 or lv > hi + 1) then fits = false end -- Forever may shift a level
+		end
+		if fits and type(ctype) == "string" and d.ctype and E().TYPES[d.ctype] and E().TYPES[d.ctype] ~= ctype then fits = false end
+		if fits then out[#out + 1] = d end
+	end
+	table.sort(out, function(a, b)
+		local ea, eb = a.name == encounter, b.name == encounter
+		if ea ~= eb then return ea end
+		local na, nb = not (a.level or ""):find("-", 1, true), not (b.level or ""):find("-", 1, true) -- one level = a named creature
+		if na ~= nb then return na end
+		local la, lb = Levels(a), Levels(b)
+		if (la or 0) ~= (lb or 0) then return (la or 0) > (lb or 0) end
+		return a.name < b.name
+	end)
+	return out, zname
+end
+
+---------------------------------------------------------------------------
+-- Telling a hidden target apart by its model. The name and ID are secret in dungeons, but the game still
+-- draws the creature, so an invisible model frame can ask which display (look) it has. Displays.lua maps
+-- display IDs to creatures; what you pick (or see in the open world) is remembered per model too.
+---------------------------------------------------------------------------
+
+local probe
+local function Probe()
+	if probe then return probe end
+	probe = CreateFrame("PlayerModel", nil, UIParent)
+	probe:SetSize(2, 2)
+	probe:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", -50, -50)
+	probe:SetAlpha(0)
+	probe:Show()
+	return probe
+end
+
+-- what the game says about the target's look: display ID and model file, each nil when hidden or not loaded yet
+W.Probe = function() return Probe() end
+function W.ReadLook(unit)
+	local m = Probe()
+	if not (m.SetUnit and pcall(m.SetUnit, m, unit)) then return nil end
+	local display = Readable(m.GetDisplayInfo, m)
+	local file = Readable(m.GetModelFileID, m)
+	if type(display) ~= "number" or display <= 0 then display = nil end
+	if type(file) ~= "number" or file <= 0 then file = nil end
+	if ns.db then -- what Forever lets addons read in here, for checking later
+		local okI, iname = pcall(GetInstanceInfo)
+		ns.db.probe = { display = display or false, file = file or false, at = okI and not Secret(iname) and iname or "?",
+			time = time and time() or 0 }
+	end
+	return display, file
+end
+
+local function Remembered(file)
+	local t = file and ns.db and ns.db.byModel
+	return t and t[file]
+end
+
+function W.LearnLook(file, id)
+	if not (file and id and ns.db) then return end
+	ns.db.byModel = ns.db.byModel or {}
+	ns.db.byModel[file] = id
+end
+
+-- narrow `list` (creatures that fit) by the target's look; returns the narrowed list and how it was decided
+function W.ByLook(list, unit)
+	local display, file = W.ReadLook(unit)
+	local known = Remembered(file)
+	if known then
+		for _, d in ipairs(list) do if d.id == known then return { d }, "remembered" end end
+	end
+	local ids = display and ns.displays and ns.displays[display]
+	if ids then
+		local set = {}
+		for x in ids:gmatch("%d+") do set[tonumber(x)] = true end
+		local out = {}
+		for _, d in ipairs(list) do if set[d.id] then out[#out + 1] = d end end
+		if #out > 0 then return out, "look" end
+	end
+	return list, (display or file) and "nolook" or "unreadable"
+end
+
+function W.SetEncounter(name) encounter = (name and not Secret(name)) and name or nil end
+
 local function ItemLabel(id)
 	local name, _, quality, icon = E().ItemInfo(id)
 	name = name or (ns.itemNames and ns.itemNames[id]) or ("item " .. id)
@@ -83,11 +248,20 @@ local function BuildList()
 	local function Add(r) listItems[#listItems + 1] = r end
 	if #q < 2 then
 		if UnitExists("target") and not UnitIsPlayer("target") then
-			local id = E().Identify("target")
+			local id, why = E().Identify("target")
 			if id then
 				Add({ header = "Your target" })
 				local d = E().Get(id)
 				Add({ kind = "npc", id = id, text = d and d.name or UnitName("target"), right = LevelText(d) })
+			elseif why == "hidden" then
+				local list, zname = W.Candidates("target")
+				if list and #list > 1 then list = W.ByLook(list, "target") end
+				if list and #list > 0 then
+					Add({ header = "Who is it? " .. zname, right = #list .. " fit" })
+					for _, d in ipairs(list) do
+						Add({ kind = "npc", id = d.id, pick = true, text = d.name, right = d.name == encounter and "fighting now" or LevelText(d) })
+					end
+				end
 			end
 		end
 		local recent = ns.db and ns.db.recent or {}
@@ -458,7 +632,10 @@ local function PaintNpc()
 	f.title:SetText(info.name or (d and d.name) or "?")
 	local rank = (info.class and CLASS[info.class]) or (d and E().RANKS[d.rank or 0])
 	local ctype = info.ctype or (d and d.ctype and E().TYPES[d.ctype])
-	f.sub:SetText((table.concat({ rank or "", ctype or "" }, " "):gsub("^ ", "")))
+	local sub = (table.concat({ rank or "", ctype or "" }, " "):gsub("^ ", ""))
+	if page.why == "picked" then sub = sub .. GREY .. "  (you picked it: the game hides its name here)|r"
+	elseif page.why == "guess" then sub = sub .. GREY .. "  (" .. (info.guess or "best guess") .. ")|r" end
+	f.sub:SetText(sub)
 
 	-- the model: SetCreature needs the game to know the creature; otherwise a skull
 	local shown = false
@@ -469,7 +646,7 @@ local function PaintNpc()
 		elseif id and n.model.SetCreature then
 			shown = pcall(n.model.SetCreature, n.model, id)
 		end
-		if shown and n.model.GetModelFileID then
+		if shown and n.model.GetModelFileID and not page.unit then
 			local okF, fid = pcall(n.model.GetModelFileID, n.model)
 			if okF and not fid then shown = false end
 		end
@@ -486,7 +663,12 @@ local function PaintNpc()
 		n.dropNote:SetText(""); n.spellNote:SetText(""); n.immune:SetText(""); n.source:SetText("")
 		n.empty:ClearAllPoints(); n.empty:SetPoint("TOPLEFT", 0, -220); n.empty:SetPoint("TOPRIGHT", -0, -220)
 		if page.why == "hidden" then
-			n.empty:Set("The game hides this creature here", "Dungeons and raids keep creature names and IDs from addons. Target it before the pull, or search for it by name.")
+			local list, zname = W.Candidates("target")
+			if list and #list > 0 then
+				n.empty:Set("The game hides this creature's name here", ("Pick it from the %d %s creatures on the left that fit, or search for it by name."):format(#list, zname))
+			else
+				n.empty:Set("The game hides this creature here", "Dungeons and raids keep creature names and IDs from addons. Search for it by name on the left.")
+			end
 		else
 			n.empty:Set("Nothing known about it yet", "Abilities it casts while you fight it, and what you loot from it, show up here.")
 		end
@@ -563,7 +745,9 @@ local function PaintNpc()
 		local mine = looted[dr.id]
 		r.cols[1]:SetText(mine and tostring(mine) or (GREY .. "-|r"))
 		r.cols[2]:SetText((dr.quest and (GREY .. "q |r") or "") .. E().Pct(dr.pct))
-		r.note = dr.kills and ("Chance from %d kills on Forever."):format(dr.kills)
+		r.note = dr.guild and ("Chance from %d kills your guild looted."):format(dr.guild)
+			or (dr.pct < 0 and "Seen dropping on Forever; the chance isn't known yet. Guildies who run DropPal fill it in as you all loot it.")
+			or dr.kills and ("Chance from %d kills on Forever."):format(dr.kills)
 			or (dr.quest and "Quest item: only drops while you're on its quest." or "Chance from the classic loot tables.")
 		r:Show()
 	end
@@ -806,10 +990,18 @@ local function Build()
 		row.right:SetJustifyH("RIGHT")
 		row:SetScript("OnClick", function(self)
 			local it = self.it
+			if it and it.pick then W.Pick(it.id); return end
 			if it and it.kind then Show(it.kind, it.id) end
 		end)
 		row:SetScript("OnEnter", function(self)
 			local it = self.it
+			if it and it.pick then
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:SetText(it.text or "", 1, 1, 1)
+				GameTooltip:AddLine("Click if this is your target: shows its page.", 0.5, 0.5, 0.5)
+				GameTooltip:Show()
+				return
+			end
 			if not (it and it.kind == "item") then return end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			if not pcall(GameTooltip.SetItemByID, GameTooltip, it.id) then GameTooltip:SetText(it.text or "") end
@@ -840,8 +1032,50 @@ local function TargetIsCreature()
 	return UnitExists("target") and not UnitIsPlayer("target")
 end
 
+local function TargetInfo(d)
+	local okC, class = pcall(UnitClassification, "target")
+	local okT, ctype = pcall(UnitCreatureType, "target")
+	local level = UnitLevel("target")
+	return { name = d and d.name or "?", level = (not Secret(level) and level) or nil,
+		class = okC and not Secret(class) and class or nil, ctype = okT and not Secret(ctype) and ctype or nil }
+end
+
+-- the player says which creature their hidden target is
+function W.Pick(id)
+	local _, file = W.ReadLook("target")
+	W.LearnLook(file, id)
+	Show("npc", id, { why = "picked", unit = "target", info = TargetInfo(E().Get(id)) })
+end
+
+local ShowTarget_retry
 local function ShowTarget()
 	local id, why = E().Identify("target")
+	if not id and why == "hidden" then
+		-- the boss you're fighting, the creature with this look, or the only one that fits: show it straight away
+		local list = W.Candidates("target")
+		local how
+		if list and #list > 1 and not (encounter and list[1] and list[1].name == encounter) then list, how = W.ByLook(list, "target") end
+		local d = list and ((#list == 1 and list[1]) or (encounter and list[1] and list[1].name == encounter and list[1]))
+		if d then
+			local info = TargetInfo(d)
+			info.guess = (encounter and d.name == encounter and "the boss you're fighting")
+				or (how == "remembered" and "you picked it for this look before")
+				or (how == "look" and "known by its look") or "the only one here that fits"
+			Show("npc", d.id, { why = "guess", unit = "target", info = info })
+			return
+		end
+		-- the model may still be loading: look again shortly
+		if how == "unreadable" and C_Timer and not ShowTarget_retry then
+			ShowTarget_retry = true
+			C_Timer.After(0.4, function()
+				ShowTarget_retry = nil
+				if win and win:IsShown() and TargetIsCreature() and page.why == "hidden" then ns.U.Guard("reading your target", W.ShowTarget) end
+			end)
+		end
+	elseif id then
+		local _, file = W.ReadLook("target")
+		W.LearnLook(file, id)
+	end
 	local d = id and E().Get(id)
 	local name, level = UnitName("target"), UnitLevel("target")
 	local okC, class = pcall(UnitClassification, "target")
@@ -852,6 +1086,8 @@ local function ShowTarget()
 		class = okC and not Secret(class) and class or nil,
 		ctype = okT and not Secret(ctype) and ctype or nil } })
 end
+
+W.ShowTarget = function() ShowTarget() end
 
 function W.Open()
 	win = win or Build()
@@ -870,7 +1106,7 @@ function W.OpenFor(who)
 	if not id and type(who) == "string" then id = E().IdByName((who:match("/%s*(.-)%s*$"))) end -- "Dathrohan / Balnazzar"
 	local d = id and E().Get(id)
 	win = win or Build()
-	win:Show()
+	win:Show(); win:Raise()
 	Show("npc", id, { why = id and "map" or "unknown", info = { name = (d and d.name) or (type(who) == "string" and who) or "?" } })
 	return id ~= nil
 end
@@ -884,10 +1120,134 @@ end
 
 -- for other Pals
 DropPalAPI = DropPalAPI or {}
-DropPalAPI.version = 2
+DropPalAPI.version = 8
+-- (8) creature types ("Demon", "Undead"...) the unit could be, from your dungeon's creature list when the game
+-- hides the type: { [type] = true }, or nil when you're not in a known dungeon or nothing fits
+DropPalAPI.UnitTypes = function(unit)
+	local ok, list = pcall(W.Candidates, unit)
+	if not ok or type(list) ~= "table" or #list == 0 then return nil end
+	local out, any = {}, false
+	for _, d in ipairs(list) do
+		local t = d.ctype and E().TYPES[d.ctype]
+		if not t then return nil end -- a creature of unknown type: can't rule anything out
+		out[t] = true; any = true
+	end
+	return any and out or nil
+end
+-- (3) every creature that drops an item, best chance first: { { npc, pct (0-100), quest = true if only on a quest, name } }
+DropPalAPI.DroppedBy = function(itemID)
+	itemID = tonumber(itemID)
+	if not (itemID and ns.Enemy and ns.Enemy.DroppedBy) then return {} end
+	local out = {}
+	for _, e in ipairs(ns.Enemy.DroppedBy(itemID)) do
+		local raw = ns.enemies and ns.enemies[e.id]
+		out[#out + 1] = { npc = e.id, pct = e.pct, quest = e.quest, name = raw and raw:match("^([^|]*)") }
+	end
+	return out
+end
+-- (3) an item's id and proper name by its name (any case), from DropPal's item list
+local byLower
+DropPalAPI.FindItem = function(name)
+	if type(name) ~= "string" then return nil end
+	if not byLower then
+		byLower = {}
+		for id, n in pairs(ns.itemNames or {}) do
+			local l = n:lower()
+			if not byLower[l] or id < byLower[l] then byLower[l] = id end
+		end
+	end
+	local l = name:lower():gsub("^%s+", ""):gsub("%s+$", "")
+	local id = byLower[l] or (l:find("s$") and byLower[l:sub(1, -2)]) or (l:find("es$") and byLower[l:sub(1, -3)])
+	return id, id and ns.itemNames[id]
+end
+DropPalAPI.ItemName = function(id) return ns.itemNames and ns.itemNames[tonumber(id)] end
 DropPalAPI.ShowEnemy = function(who)
 	local ok, res = pcall(W.OpenFor, who)
 	return ok and res or false
+end
+-- (4) a boss's short card for another Pal's panel (MapPal's dungeon map): the loot worth knowing (no quest-only,
+-- no grey/white items; best quality, then best chance) and its abilities. who = npc id or name.
+-- { id, name, drops = { {id, pct, name, quality, icon, link} }, moreDrops, spells = { {id, name, icon} }, moreSpells,
+--   immune = "Fear, Stun" or nil, loading = items still coming from the server }
+DropPalAPI.Boss = function(who, maxDrops, maxSpells)
+	local id = type(who) == "number" and who or E().IdByName(who)
+	if not id and type(who) == "string" then id = E().IdByName((who:match("/%s*(.-)%s*$"))) end
+	local d = id and E().Get(id)
+	if not d then return nil end
+	maxDrops, maxSpells = maxDrops or 8, maxSpells or 6
+	local out = { id = id, name = d.name, drops = {}, spells = {}, moreDrops = 0, moreSpells = 0, loading = 0 }
+	local list = {}
+	for _, dr in ipairs(d.drops) do
+		if not dr.quest then
+			local name, link, quality, icon = E().ItemInfo(dr.id)
+			if not name then out.loading = out.loading + 1 end
+			if quality == nil or quality >= 2 then
+				list[#list + 1] = { id = dr.id, pct = dr.pct, name = name or (ns.itemNames and ns.itemNames[dr.id]), quality = quality, icon = icon, link = link }
+			end
+		end
+	end
+	table.sort(list, function(a, b)
+		local qa, qb = a.quality or 2, b.quality or 2
+		if qa ~= qb then return qa > qb end
+		if a.pct ~= b.pct then return a.pct > b.pct end
+		return a.id < b.id
+	end)
+	for i, it in ipairs(list) do
+		if i <= maxDrops then out.drops[#out.drops + 1] = it else out.moreDrops = out.moreDrops + 1 end
+	end
+	local seen = {}
+	for _, s in ipairs(E().Spells(d, id)) do
+		local name, icon = E().SpellInfo(s.id)
+		if name and not Secret(name) and not seen[name] then
+			seen[name] = true
+			if #out.spells < maxSpells then out.spells[#out.spells + 1] = { id = s.id, name = name, icon = icon }
+			else out.moreSpells = out.moreSpells + 1 end
+		end
+	end
+	if d.immune and #d.immune > 0 then out.immune = table.concat(d.immune, ", ") end
+	return out
+end
+-- (5) every creature of a dungeon, for another Pal's run plan (GroupPal's run coach). name = the dungeon's name
+-- (nil = the dungeon you're in). { name = dungeon, { id, name, level, rank, named = one level (a boss or a
+-- named mob), spells = { {id, name} }, immune = { "Fear", ... }, drops = { {id, pct} } (no quest-only items), questDrops = { {id, pct} } (v7) } }
+-- or nil when DropPal doesn't know the dungeon.
+DropPalAPI.Dungeon = function(name)
+	local zone, zname
+	if name then
+		for i, z in ipairs(ns.enemyZones or {}) do if z == name then zone, zname = tostring(i), z end end
+		local a = not zone and ns.enemyZoneAlias and ns.enemyZoneAlias[name]
+		if a then zone, zname = tostring(a), ns.enemyZones[a] end
+	else
+		zone, zname = DungeonZone()
+	end
+	if not zone then return nil end
+	local out = { name = zname }
+	for _, id in ipairs(ZoneList(zone)) do
+		local d = E().Get(id)
+		if d then
+			local spells, seen = {}, {}
+			for _, s in ipairs(E().Spells(d, id)) do
+				local sn = E().SpellInfo(s.id)
+				if sn and not Secret(sn) and not seen[sn] then seen[sn] = true; spells[#spells + 1] = { id = s.id, name = sn } end
+			end
+			local drops = {}
+			local questDrops = {}
+			for _, dr in ipairs(d.drops) do
+				if dr.quest then questDrops[#questDrops + 1] = { id = dr.id, pct = dr.pct }
+				else drops[#drops + 1] = { id = dr.id, pct = dr.pct } end
+			end
+			-- named: one level (a boss or named mob). Forever's own dungeons have no levels here, so a creature
+			-- with a real boss drop (5%+, or seen with no chance yet) counts as named
+			local named = d.level ~= nil and not d.level:find("-", 1, true)
+			if d.level == nil then
+				for _, dr in ipairs(drops) do if dr.pct < 0 or dr.pct >= 5 then named = true end end
+			end
+			out[#out + 1] = { id = id, name = d.name, level = d.level, rank = d.rank, named = named,
+				spells = spells, immune = d.immune, drops = drops, questDrops = questDrops }
+		end
+	end
+	table.sort(out, function(a, b) return a.id < b.id end)
+	return out
 end
 DropPalAPI.ShowItem = function(id)
 	local ok, res = pcall(W.OpenItem, tonumber(id))
@@ -907,7 +1267,16 @@ function W.Init()
 	local ev = CreateFrame("Frame")
 	ev:RegisterEvent("PLAYER_TARGET_CHANGED")
 	ev:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-	ev:SetScript("OnEvent", function(_, event, _, ok)
+	pcall(ev.RegisterEvent, ev, "ENCOUNTER_START")
+	pcall(ev.RegisterEvent, ev, "ENCOUNTER_END")
+	ev:SetScript("OnEvent", function(_, event, a1, ok, ...)
+		if event == "ENCOUNTER_START" then W.SetEncounter(ok); return end -- (encounterID, encounterName, ...)
+		if event == "ENCOUNTER_END" then -- (encounterID, encounterName, difficultyID, groupSize, success)
+			local success = select(3, ...)
+			W.SetEncounter(nil)
+			if success == 1 or success == true then ns.U.Guard("noting the boss you killed", function() E().SetBoss(W.FindBoss(ok)) end) end
+			return
+		end
 		if not (win and win:IsShown()) then return end
 		if event == "GET_ITEM_INFO_RECEIVED" and PalTip.Failed(ok) then return end -- nothing new to show
 		if event == "PLAYER_TARGET_CHANGED" then

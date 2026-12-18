@@ -44,8 +44,11 @@ local bobPayload = string.rep("", 0) .. D.Serialize(bob)
 for i = 1, 150 do bob.rec.Alchemy.i[20000 + i] = true end
 bobPayload = D.Serialize(bob)
 local bobHash = U.Hash(bobPayload)
+local function Pump(step, n) for i = 1, n or 40 do NOW = NOW + (step or 2); for _, f in ipairs(EVENTS.CHAT_MSG_ADDON) do if f._scripts.OnUpdate then f._scripts.OnUpdate(f, 1) end end end end
+Pump()
 SENT = {}
 Fire("CHAT_MSG_ADDON", "CraftPal", "V:" .. bobHash .. ":1.0.0", "GUILD", "Bob-Testrealm")
+Pump()
 ok(SENT[1] and SENT[1].text == "R:Bob-Testrealm:" .. bobHash and SENT[1].channel == "GUILD" and not SENT[1].target, "asked Bob for data over GUILD")
 for _, m in ipairs(SENT) do ok(m.channel ~= "WHISPER", "never whispers") end
 -- Bob's chunks arrive out of order
@@ -82,7 +85,8 @@ Fire("GUILD_ROSTER_UPDATE")
 
 -- someone asks us: we send our data in chunks to GUILD, and it parses back
 SENT = {}
-Fire("CHAT_MSG_ADDON", "CraftPal", "R:" .. mine.hash, "WHISPER", "Bob-Testrealm")
+Fire("CHAT_MSG_ADDON", "CraftPal", "R:Ann-Testrealm:" .. mine.hash, "GUILD", "Bob-Testrealm")
+Pump(0, 10)
 local parts = {}
 for _, m in ipairs(SENT) do
 	local h, n, t, chunk = m.text:match("^D:([%w]+):(%d+):(%d+):(.*)$")
@@ -422,6 +426,29 @@ for _, r in ipairs(CraftPalMenu.rows) do r:Click() end
 ok(true, "menu rows clickable")
 
 for _, l in ipairs(PRINTS) do out("print: " .. l) end
+-- 1.7.0: the Guild crafters tab on the game's profession window
+do
+	local T, w = ns.SideTab, ns.Window.Frame()
+	w:Hide()
+	ok(T.Install() == false, "no profession window: no tab")
+	local pf = CreateFrame("Frame", "ProfessionsFrame")
+	pf.ProfessionsOverviewTab = CreateFrame("Frame")
+	pf.rightProfessionTabs = { CreateFrame("Frame"), CreateFrame("Frame") }
+	pf.rightProfessionTabs[2]:Hide()
+	ns.Craft.open = "Alchemy"
+	Fire("TRADE_SKILL_SHOW")
+	local tab = _G.CraftPalProfessionTab
+	ok(tab ~= nil, "tab made on TRADE_SKILL_SHOW")
+	tab:Click()
+	ok(w:IsShown() and w.mode == "recipes" and w.prof == "Alchemy", "tab opens Recipes for the open profession")
+	ok(tab:GetChecked() == true, "tab lit")
+	pf:Hide()
+	ok(not w:IsShown() and tab:GetChecked() == false, "closing the profession closes it")
+	pf:Show(); tab:Click(); tab:Click()
+	ok(not w:IsShown(), "second click closes")
+	ok(pf._shown, "the game's window is left alone")
+end
+
 out(("%d passed, %d failed"):format(pass, fail))
 
 -- Works alone: no other Pal loaded. Every settings row must still read and say what's missing.

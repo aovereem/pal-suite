@@ -175,7 +175,7 @@ local function Build(width)
 	search:SetScript("OnClick", function() if current then U.Guard("searching", ns.Window.SearchAH, current.id) end end)
 	search:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("Search Auction House", 1, 1, 1)
-		GameTooltip:AddLine("Search the open auction house for this item.", nil, nil, nil, true); GameTooltip:Show()
+		GameTooltip:AddLine("Goes to the Buy tab with this item's name ready to copy into the search box.", nil, nil, nil, true); GameTooltip:Show()
 	end)
 	search:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	f.search = search
@@ -227,7 +227,7 @@ local function Paint(r)
 	Clear()
 	local name, quality, icon = U.Item(r.id)
 	if r.key then
-		local n2, _, q2 = U.GetItemInfo(r.link or F.VariantString(r.key) or r.id)
+		local n2, _, q2 = U.Info(r.link or F.VariantString(r.key) or r.id, r.id)
 		if n2 then name, quality = n2, q2 end
 	end
 	local qc = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or 1]
@@ -358,22 +358,36 @@ local function Paint(r)
 	f.source:SetText(low and ("Listings: " .. C.ListedWhen(r):gsub("^%((.*)%)$", "%1")) or "")
 end
 
+-- Puts the chart under a window (below its tabs); it closes when that window does.
+-- hooked[] is a plain table: the test mock's frames answer any field with a function.
+local placedUnder, hooked = nil, {}
+local function Place(anchor)
+	panel:ClearAllPoints()
+	placedUnder = anchor
+	if anchor then
+		panel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -30) -- under the tabs
+		panel:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -30)
+		if not hooked[anchor] and anchor.HookScript then
+			hooked[anchor] = true
+			anchor:HookScript("OnHide", function(self) if panel and placedUnder == self then panel:Hide() end end)
+		end
+	else
+		panel:SetPoint("CENTER")
+	end
+end
+
+-- Moves an open chart under another window (the auction house's tabs: a player wanted the
+-- chart to stay open after Search took him to the Buy tab). Does nothing when it's closed.
+function C.Reanchor(anchor)
+	if panel and panel:IsShown() and anchor and anchor ~= placedUnder then Place(anchor) end
+end
+
 -- Opens the chart for a row, beside the ResellPal window; the same row again closes it.
 function C.Toggle(r, anchor)
 	panel = panel or Build(anchor and anchor.GetWidth and anchor:GetWidth())
 	if current and panel:IsShown() and current.id == r.id and current.key == r.key then panel:Hide(); return end
 	current = r
-	panel:ClearAllPoints()
-	if anchor then
-		panel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -30) -- under the tabs
-		panel:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -30)
-		if not anchor.resellPalChartHook and anchor.HookScript then
-			anchor.resellPalChartHook = true
-			anchor:HookScript("OnHide", function() if panel then panel:Hide() end end)
-		end
-	else
-		panel:SetPoint("CENTER")
-	end
+	Place(anchor)
 	U.Guard("drawing the chart", Paint, r)
 	if panel.note2 then panel.note2:SetShown(r.plan ~= nil and ns.ToNotePal.Available()) end
 	panel:Show()

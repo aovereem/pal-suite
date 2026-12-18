@@ -13,6 +13,13 @@ local function hover(id)
 	PalTip.Finish(GameTooltip)
 	return strip(table.concat(GameTooltip.lines, "\n"))
 end
+-- the same with Shift held: every line
+local function shover(id)
+	IsShiftKeyDown = function() return true end
+	local s = hover(id)
+	IsShiftKeyDown = nil
+	return s
+end
 fire("ADDON_LOADED", "CashPal")
 ok(CashPalDB and CashPalDB.settings.showMats == true, "defaults filled")
 ok(CashPalMinimapButton ~= nil, "minimap button made")
@@ -20,7 +27,10 @@ ok(CashPalMinimapButton ~= nil, "minimap button made")
 -- nothing known: vendor + disenchant only
 local t = hover(1000)
 out(t)
-ok(t:find("Vendor = 1s 50c"), "vendor price")
+ok(t:find("BEST Vendor = 1s 50c"), "vendor price")
+ok(not t:find("Disenchant"), "short form: only the best line")
+ok(t:find("Hold Shift: price details"), "short form: Shift line")
+t = shover(1000)
 ok(t:find("Disenchant = no prices yet"), "DE without prices")
 ok(not t:find("Auction house"), "no AH line without any data")
 
@@ -29,8 +39,9 @@ CashPalApiData = { fetched = T.now, house = 114, t = T.now - 3 * 3600, items = {
 	[1000] = "5000,6000,3", [10940] = "200,250,100", [10998] = "1000,1100,20", [10978] = "3000,3000,5" } }
 t = hover(1000)
 out(t)
-ok(t:find("Auction house = 50s"), "AH lowest from fetch")
-ok(t:find("3 listed, 3h ago"), "AH listings and age")
+ok(t:find("BEST Auction house = 50s"), "AH lowest from fetch")
+ok(not t:find("Vendor") and not t:find("listed"), "short form hides the others")
+ok(shover(1000):find("3 listed, 3h ago"), "AH listings and age")
 ok(not t:find("after"), "after-cut value only with Shift")
 ok(t:find("Hold Shift: price details"), "one Shift line at the bottom")
 ok(not t:find("From ="), "source hidden without Shift")
@@ -71,9 +82,12 @@ ok(T.printed[#T.printed]:find("allowed again"), "15 minute cooldown")
 -- soulbound: AH not in best
 GameTooltip.lines = { "Green Sword", "Soulbound" }; GameTooltip.cashPalFor = nil
 GameTooltipTextLeft2 = { GetText = function() return "Soulbound" end }
+IsShiftKeyDown = function() return true end
 NS.Tooltip.Fill(GameTooltip, 1000)
+IsShiftKeyDown = nil
 t = strip(table.concat(GameTooltip.lines, "\n"))
 ok(t:find("BEST Disenchant") and t:find("Auction house %(soulbound%)"), "soulbound picks DE")
+ok(CashPalAPI.Best(GameTooltip, 1000) == "de", "API: best for another Pal")
 GameTooltipTextLeft2 = nil
 
 -- random-suffix gear: each suffix gets its own AH price, never the cheapest other suffix
@@ -92,33 +106,41 @@ tipLink = WRATH
 t = hover(5000)
 ok(t:find("Auction house %(this suffix%) = 25g 22s"), "this suffix's own lowest price")
 tipLink = SPIRIT
-t = hover(5000)
+t = shover(5000)
 out(t)
 ok(t:find("None with this suffix") and t:find("Cheapest of any suffix = 1g 80s") and not t:find("BEST Auction"), "other suffix's price shown but never best")
 tipLink = OWL
-ok(hover(5000):find("Auction house %(this suffix%) = 1g 80s"), "cheap suffix keeps its own price")
+ok(shover(5000):find("Auction house %(this suffix%) = 1g 80s"), "cheap suffix keeps its own price")
 GameTooltip.GetItem = nil; GetItemInfoInstant = nil; C_AuctionHouse.GetReplicateItemLink = nil
 
 -- menu
-function Row(label) for _, r in ipairs(CashPalMenu.rows) do if r.label.text == label then return r end end error("no row " .. label) end
+function Row(label)
+	for _, m in ipairs({ CashPalMenu, rawget(_G, "CashPalMenuAdvanced") }) do
+		for _, r in ipairs(m and m.rows or {}) do if r.label.text == label then return r end end
+	end
+	error("no row " .. label)
+end
 CashPal_OnAddonCompartmentClick()
 ok(CashPalMenu and CashPalMenu.shown, "menu opens")
 ok(CashPalDB.chars["Me-Forever"].mats == true, "per-character settings filled")
-Row("      Disenchant materials").scripts.OnClick()
-ok(CashPalDB.chars["Me-Forever"].mats == false, "menu toggles materials")
-ok(not hover(1000):find("Strange Dust"), "materials hidden")
-Row("   Disenchant value").scripts.OnClick()
+ok(not pcall(Row, "   Vendor price") and not pcall(Row, "      Disenchant materials"), "detail switches gone (always shown)")
+ok(shover(1000):find("Strange Dust"), "materials always shown")
+Row("Advanced...").scripts.OnClick()
+ok(CashPalMenuAdvanced and CashPalMenuAdvanced.shown, "advanced menu opens")
+Row("Disenchant value").scripts.OnClick()
 t = hover(1000)
 ok(not t:find("Disenchant") and t:find("BEST Auction house"), "disenchant off: gone from the tooltip and from Best")
-Row("   Disenchant value").scripts.OnClick()
-for _, k in ipairs({ "   Vendor price", "      Listings and age", "   Best choice" }) do Row(k).scripts.OnClick() end
-t = hover(1000)
-ok(not t:find("Vendor") and not t:find("listed") and not t:find("BEST") and t:find("Auction house = "), "vendor, listing info and best hidden")
-for _, k in ipairs({ "   Vendor price", "      Listings and age", "   Best choice" }) do Row(k).scripts.OnClick() end
+Row("Disenchant value").scripts.OnClick()
+ResellPalDB = { settings = { autoScan = false } }
+local was = CashPalDB.settings.autoScan
+Row("Scan when the AH opens").scripts.OnClick()
+ok(CashPalDB.settings.autoScan == not was and ResellPalDB.settings.autoScan == CashPalDB.settings.autoScan, "auto-scan switch shared with ResellPal")
+Row("Scan when the AH opens").scripts.OnClick()
+ResellPalDB = nil
 Row("CashPal on tooltips").scripts.OnClick()
 ok(hover(1000) == "", "whole tooltip section off")
 Row("CashPal on tooltips").scripts.OnClick()
-ok(hover(1000):find("Vendor"), "and back on")
+ok(hover(1000):find("CashPal"), "and back on")
 -- names: never "item N" for a disenchant material the game hasn't loaded
 ok(NS.U.ItemName(11176) == "Dream Dust", "known material name while uncached")
 ok(NS.U.ItemName(2589) == "Linen Cloth" and CashPalDB.names[2589] == "Linen Cloth", "game name saved")
@@ -223,7 +245,7 @@ local myRealm = GetRealmName
 GetRealmName = function() return "Guildie" end
 CashPalApiData = nil
 ok(P.Last(1000) == nil, "guildie starts empty")
-for _, m in ipairs(stream) do S.OnMessage("CashPal", m, "GUILD", "Bob-Forever") end
+for _, m in ipairs(stream) do S.net:Receive("CashPal", m, "GUILD", "Bob-Forever") end
 p = P.Last(1000)
 ok(p and p.min == 3000 and p.qty == 1 and p.source == "guild: Bob", "guild price stored with listing count")
 IsShiftKeyDown = function() return true end
@@ -233,29 +255,29 @@ IsShiftKeyDown = nil
 ok(not P.Realm().synced, "a scan's changes alone do not count as caught up")
 GetRealmName = myRealm; sent = {}; S.Push(0); drain(); local full = sent; sent = {}
 GetRealmName = function() return "Guildie" end
-for _, m in ipairs(full) do S.OnMessage("CashPal", m, "GUILD", "Bob-Forever") end
+for _, m in ipairs(full) do S.net:Receive("CashPal", m, "GUILD", "Bob-Forever") end
 ok(P.Realm().synced and P.Realm().synced > T.now - 60, "caught up after a stream from the start")
 ok(P.Last(10940) and P.Last(10940).min == 200, "older changes arrive too (fetch prices)")
 -- an older price for the sword does not replace the newer one
-S.OnMessage("CashPal", "D:" .. S.B36(T.now - 9999) .. ":" .. S.B36(1000) .. ".1.1", "GUILD", "Old-Forever")
+S.net:Receive("CashPal", "D:" .. S.B36(T.now - 9999) .. ":" .. S.B36(1000) .. ".1.1", "GUILD", "Old-Forever")
 ok(P.Last(1000).min == 3000, "newest wins")
-S.OnMessage("CashPal", "D:" .. S.B36(T.now + 99999) .. ":" .. S.B36(1000) .. ".5.1", "GUILD", "Future-Forever")
+S.net:Receive("CashPal", "D:" .. S.B36(T.now + 99999) .. ":" .. S.B36(1000) .. ".5.1", "GUILD", "Future-Forever")
 ok(P.Last(1000).t <= T.now, "a clock running ahead is clamped")
 ok(S.Status():find("guild: %d+ from"), "menu shows guild status")
 GetRealmName = myRealm
 
 -- someone logs in behind us: we answer their hello once
 sent = {}
-S.OnMessage("CashPal", "H:0", "GUILD", "New-Forever")
-S.OnMessage("CashPal", "H:0", "GUILD", "New-Forever")
+S.net:Receive("CashPal", "H:0", "GUILD", "New-Forever")
+S.net:Receive("CashPal", "H:0", "GUILD", "New-Forever")
 T.RunTimers(); drain()
 local starts = 0
 for _, m in ipairs(sent) do if m:find("^S:") then starts = starts + 1 end end
 ok(starts == 1, "one stream answers the hello")
 -- someone else already answered: we stay quiet
 sent = {}
-S.OnMessage("CashPal", "H:5", "GUILD", "New2-Forever")
-S.OnMessage("CashPal", "S:0:" .. S.B36(T.now + 10), "GUILD", "Other-Forever")
+S.net:Receive("CashPal", "H:5", "GUILD", "New2-Forever")
+S.net:Receive("CashPal", "S:0:" .. S.B36(T.now + 10), "GUILD", "Other-Forever")
 T.RunTimers(); drain()
 ok(#sent == 0, "no second stream when a guildie covers it")
 -- combat holds messages
@@ -267,16 +289,16 @@ InCombatLockdown = function() return false end
 drain()
 ok(#sent == 1 and sent[1]:find("^H:"), "sent after combat")
 -- the menu switch
-Row("Share prices with guild").scripts.OnClick()
+Row("Share with my guild").scripts.OnClick()
 ok(CashPalDB.settings.shareGuild == false, "menu turns sharing off")
 sent = {}
-S.OnMessage("CashPal", "H:0", "GUILD", "New3-Forever"); T.RunTimers(); drain()
+S.net:Receive("CashPal", "H:0", "GUILD", "New3-Forever"); T.RunTimers(); drain()
 ok(#sent == 0, "off: no answers")
 
 for _, l in ipairs(T.printed) do if l:find("error") then ok(false, "printed error: " .. l) end end
 -- while a scan is being read, the tooltip says prices may move
 NS.P.busy, NS.P.progress = true, 0.42
-ok(hover(1000):find("Updating prices from your scan%.%.%. 42%%"), "tooltip shows scan progress")
+ok(shover(1000):find("Updating prices from your scan%.%.%. 42%%"), "tooltip shows scan progress")
 NS.P.busy, NS.P.progress = false, nil
 ok(not hover(1000):find("Updating prices"), "no progress line when idle")
 out(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))

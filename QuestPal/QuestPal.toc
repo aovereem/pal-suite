@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: QuestPal
 ## Category: Pals
-## Notes: Available quests by zone with their quest givers, completed quests, and where each quest chain leads. Works alone; NotePal can hold your turn-in route.
-## Version: 1.14.1
-## OptionalDeps: NotePal
+## Notes: Available quests by zone with their quest givers, completed quests, where each quest chain leads, and which quests each enemy counts for. Works alone; NotePal can hold your turn-in route, DropPal adds drop chances on enemy tooltips.
+## Version: 1.20.0
+## OptionalDeps: NotePal, DropPal
 ## IconTexture: Interface\Icons\INV_Misc_Book_08
 ## SavedVariables: QuestPalDB
 ## AddonCompartmentFunc: QuestPal_OnAddonCompartmentClick
@@ -11,6 +11,7 @@
 Util.lua
 PalKit.lua
 Data.lua
+MobQuests.lua
 Chain.lua
 Guide.lua
 Api.lua
@@ -21,6 +22,7 @@ Route.lua
 View.lua
 Panels.lua
 Tracking.lua
+MobTips.lua
 Window.lua
 Keys.lua
 Minimap.lua

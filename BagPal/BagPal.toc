@@ -1,8 +1,9 @@
 ## Interface: 16001
 ## Title: BagPal
 ## Category: Pals
-## Notes: Extras for the game's own bags: which quest each quest item is for, marks on quest items and quest starters, item locks against selling and disenchanting, and a free-slot count with soul bags apart. At the bank, a whole-bank view with every bank tab on one page.
-## Version: 2.3.0
+## Notes: Extras for the game's own bags: which quest each quest item is for, marks on quest items and quest starters, item locks against selling and disenchanting, and a free-slot count with soul bags apart. At the bank, a whole-bank view with every bank tab on one page. Works alone; QuestPal adds whether a leftover quest item is still needed.
+## Version: 2.6.3
+## OptionalDeps: QuestPal
 ## IconTexture: Interface\Icons\INV_Misc_Bag_08
 ## SavedVariables: BagPalDB
 ## AddonCompartmentFunc: BagPal_OnAddonCompartmentClick

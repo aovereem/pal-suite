@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: DropPal
 ## Category: Pals
-## Notes: On every item tooltip: which creature or chest drops it best. Click the minimap button for the journal: search any creature or item, see abilities, drops, gold per kill and who drops what. Works alone; CashPal adds auction prices to gold per kill.
-## Version: 2.0.1
+## Notes: On every item tooltip: which creature or chest drops it best. Click the minimap button for the journal: search any creature or item, see abilities, drops, gold per kill and who drops what. Works alone; CashPal adds auction prices to gold per kill, MapPal uses its drop chances to find farming spots, guildies running DropPal pool loot counts for Forever's own dungeons.
+## Version: 2.8.1
 ## OptionalDeps: CashPal
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
 ## SavedVariables: DropPalDB
@@ -10,12 +10,14 @@
 
 Util.lua
 PalKit.lua
-PalTip.lua
 Data.lua
 Enemies.lua
 ItemNames.lua
+Displays.lua
+ForeverDungeons.lua
 Enemy.lua
 Tooltip.lua
+GuildLoot.lua
 Journal.lua
 Minimap.lua
 Core.lua

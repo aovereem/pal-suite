@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 local U = ns.U
 
-ns.VERSION = "1.5.0"
+ns.VERSION = "1.7.0"
 
 local DEFAULTS = { share = true, tooltip = true, showOffline = true, minimapHide = false, boardNotice = true, tooltipCost = true, levelResale = false, quietWindow = true }
 
@@ -30,6 +30,8 @@ frame:SetScript("OnEvent", function(_, event, name)
 		for k, v in pairs(DEFAULTS) do
 			if db.settings[k] == nil then db.settings[k] = v end
 		end
+		-- No longer settings (2026-12-14 settings trim): always on.
+		db.settings.tooltip, db.settings.tooltipCost = true, true
 		db.mine = db.mine or {}
 		db.guilds = db.guilds or {}
 		db.diag = db.diag or {}
@@ -43,6 +45,7 @@ frame:SetScript("OnEvent", function(_, event, name)
 		U.Guard("the request board", ns.Board.Init)
 		U.Guard("crafting", ns.Craft.Init)
 		U.Guard("the window", ns.Window.Init)
+		U.Guard("the profession window tab", ns.SideTab.Init)
 		U.Guard("the item tooltip", ns.Tooltip.Init)
 		U.Guard("adding the minimap button", ns.Minimap.Init)
 		U.Guard("adding the options page", ns.Minimap.OptionsPage)

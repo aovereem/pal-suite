@@ -1,4 +1,4 @@
--- The GroupPal window: Party, Prep, Dungeons and Loot tabs along the bottom.
+-- The GroupPal window: Party, Prep, Dungeons, Run and Loot tabs along the bottom.
 local _, ns = ...
 local W = {}
 ns.Window = W
@@ -22,7 +22,7 @@ local function Row(i)
 	r = CreateFrame("Button", nil, win)
 	r:SetSize(380, ROW_H)
 	r:SetPoint("TOPLEFT", 18, -64 - (i - 1) * ROW_H)
-	r:RegisterForClicks("LeftButtonUp")
+	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	local hl = r:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetAllPoints()
 	hl:SetColorTexture(1, 0.82, 0, 0.12)
@@ -33,7 +33,9 @@ local function Row(i)
 	r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	r.right:SetPoint("RIGHT", -4, 0)
 	r.right:SetJustifyH("RIGHT")
-	r:SetScript("OnClick", function(self) if self.onClick then ns.U.Guard("the window", self.onClick); W.Refresh() end end)
+	r.left:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+	if r.left.SetWordWrap then r.left:SetWordWrap(false) end
+	r:SetScript("OnClick", function(self, which) if self.onClick then ns.U.Guard("the window", self.onClick, which); W.Refresh() end end)
 	r:SetScript("OnEnter", function(self)
 		if self.link then
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -51,11 +53,14 @@ local function Row(i)
 	return r
 end
 
--- lines: { left, right, onClick, tip, tipTitle, link }
+-- lines: { left, right, onClick, tip, tipTitle, link }; the mouse wheel scrolls when there are more than fit
 local function Show(lines, summary)
 	win.summary:SetText(summary or "")
+	local maxOff = math.max(0, #lines - ROWS)
+	win.offset = math.min(win.offset or 0, maxOff)
+	win.maxOff = maxOff
 	for i = 1, ROWS do
-		local l = lines[i]
+		local l = lines[i + win.offset]
 		local r = Row(i)
 		if l then
 			r.left:SetText(l[1] or "")
@@ -166,7 +171,9 @@ function W.DungeonLines()
 	return lines, summary
 end
 
-local PAINT = { party = W.PartyLines, prep = W.PrepLines, dungeons = W.DungeonLines, loot = W.LootLines }
+function W.RunLines() return ns.Coach.Lines() end
+
+local PAINT = { party = W.PartyLines, prep = W.PrepLines, dungeons = W.DungeonLines, run = W.RunLines, loot = W.LootLines, guild = function() return ns.GuildTab.Lines() end }
 
 function W.Refresh()
 	if not (win and win:IsShown()) then return end
@@ -178,20 +185,26 @@ end
 local function Build()
 	win = ns.Kit.Window({ name = "GroupPalFrame", title = "GroupPal", width = 420, height = 470,
 		pos = function() return ns.db end,
-		tabs = { { "party", "Party" }, { "prep", "Prep" }, { "dungeons", "Dungeons" }, { "loot", "Loot" } },
-		onTab = function(k) tab = k; ns.db.tab = k; W.Refresh() end })
+		tabs = { { "party", "Party" }, { "prep", "Prep" }, { "dungeons", "Dungeons" }, { "run", "Run" }, { "loot", "Loot" }, { "guild", "Guild" } },
+		onTab = function(k) tab = k; ns.db.tab = k; win.offset = 0; W.Refresh() end })
 	win.rows = {}
 	win.summary = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	win.summary:SetPoint("TOPLEFT", 22, -36)
 	win.summary:SetWidth(376)
 	win.summary:SetJustifyH("LEFT")
 	win:SetScript("OnShow", function() W.Refresh() end)
+	if win.EnableMouseWheel then win:EnableMouseWheel(true) end
+	win:SetScript("OnMouseWheel", function(_, delta)
+		win.offset = math.max(0, math.min(win.maxOff or 0, (win.offset or 0) - delta * 3))
+		W.Refresh()
+	end)
 	win:Hide()
 end
 
 function W.Open(which)
 	if not win then Build() end
 	tab = which or ns.db.tab or "party"
+	win.offset = 0
 	win:Show()
 	W.Refresh()
 end
@@ -210,15 +223,24 @@ end
 function W.Init()
 	local ev = CreateFrame("Frame")
 	for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "UNIT_CONNECTION", "UNIT_AURA",
-		"BAG_UPDATE_DELAYED", "UPDATE_INVENTORY_DURABILITY", "QUEST_LOG_UPDATE", "PLAYER_ENTERING_WORLD" }) do
+		"BAG_UPDATE_DELAYED", "UPDATE_INVENTORY_DURABILITY", "QUEST_LOG_UPDATE", "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED" }) do
 		pcall(ev.RegisterEvent, ev, e)
 	end
+	-- which tabs each event changes; the others don't redraw (auras fire many times a second in a group)
+	local FOR = { UNIT_AURA = { party = true }, UNIT_CONNECTION = { party = true }, PLAYER_ROLES_ASSIGNED = { party = true },
+		BAG_UPDATE_DELAYED = { prep = true, dungeons = true, guild = true }, UPDATE_INVENTORY_DURABILITY = { prep = true, dungeons = true },
+		QUEST_LOG_UPDATE = { prep = true, dungeons = true, run = true, guild = true }, PLAYER_EQUIPMENT_CHANGED = { dungeons = true, run = true } }
 	ev:SetScript("OnEvent", function(_, event)
 		if event == "PLAYER_ENTERING_WORLD" then
+			ns.Prep.Dirty()
 			C_Timer.After(3, function()
 				if ns.Prep.CurrentDungeon() then ns.U.Guard("the prep check", ns.Prep.Announce) end
 			end)
 		end
+		if event == "BAG_UPDATE_DELAYED" or event == "UPDATE_INVENTORY_DURABILITY" or event == "QUEST_LOG_UPDATE" then ns.Prep.Dirty() end
+		if event == "QUEST_LOG_UPDATE" or event == "PLAYER_EQUIPMENT_CHANGED" then ns.Dungeons.Dirty() end
+		local only = FOR[event]
+		if only and not only[tab] then return end
 		W.RefreshSoon()
 	end)
 end

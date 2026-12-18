@@ -69,6 +69,7 @@ function WorldMapFrame:GetCanvasScale() return 2 end
 function WorldMapFrame:OnMapChanged() end
 function WorldMapFrame:AddCanvasClickHandler(f) T.click = f end
 WorldMapFrame.ScrollContainer = New()
+function WorldMapFrame.ScrollContainer:HookScript(ev, f) if ev == "OnMouseUp" then T.click = function(_, b) f(self, b) end end end
 T.cursor = { 0.3, 0.4 }
 function WorldMapFrame.ScrollContainer:GetNormalizedCursorPosition() return T.cursor[1], T.cursor[2] end
 T.alt = false

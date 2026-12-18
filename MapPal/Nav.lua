@@ -1,7 +1,8 @@
 -- Routes over the walkable map built from Forever's own map files
--- (tools/terrain/build_nav.py -> NavKalimdor.lua / NavEasternKingdoms.lua).
+-- (tools/blender/build_continent.py -> NavKalimdor.lua / NavEasternKingdoms.lua: Blender ray casts
+-- through terrain, caves, tunnels, buildings and props, so tunnels and bridges are part of it).
 -- The ground is cut into 33-yard map chunks; each walkable piece of a chunk
--- is a node, linked to the pieces it touches next door. A* finds the way,
+-- (a cave under a hill is its own piece) is a node, linked to the pieces it touches next door. A* finds the way,
 -- a few thousand steps per frame so the game never stalls. Roads you've
 -- ridden make ground a little cheaper, so routes prefer them.
 local _, ns = ...
@@ -96,7 +97,7 @@ local function Decode(inst, tx, ty)
 				local pos, flags, deg = nxt(), nxt(), nxt()
 				local r, c = math.floor(pos / 8), pos % 8
 				local node = { x = ORIGIN - (gy * 8 + r + 0.5) * CELL, y = ORIGIN - (gx * 8 + c + 0.5) * CELL,
-					swim = flags % 2 == 1, id = (gy * 1024 + gx) * 8 + (k - 1), e = {} }
+					swim = flags % 2 == 1, indoor = math.floor(flags / 4) % 2 == 1, id = (gy * 1024 + gx) * 8 + (k - 1), e = {} }
 				for j = 1, deg do
 					local e = nxt()
 					local d, piece = math.floor(e / 8), e % 8
@@ -141,16 +142,23 @@ end
 N.NodeById = NodeById
 
 -- The node nearest a world point (looking in its chunk and the ones around it).
-function N.Nearest(inst, wx, wy)
+-- want = "in" / "out": you're indoors (cave, tunnel, building) or outside, so a piece of
+-- the other kind (the hill over a tunnel, the tunnel under your feet) counts as farther away.
+N.OTHER_LAYER = 30
+N.SEED_REACH = 35 -- yards around you that the search may also start from
+N.SEED_EXTRA = 40 -- how much dearer a start that isn't the nearest piece is
+function N.Nearest(inst, wx, wy, want)
 	local gx, gy = math.floor((ORIGIN - wy) / CHUNK), math.floor((ORIGIN - wx) / CHUNK)
-	local best, bd
+	local best, bd, br
 	for dy = -1, 1 do
 		for dx = -1, 1 do
 			local list = Chunk(inst, gx + dx, gy + dy)
 			if list then
 				for _, n in ipairs(list) do
 					local d = U.Dist(wx, wy, n.x, n.y)
-					if not bd or d < bd then best, bd = n, d end
+					local rank = d
+					if want and (want == "in") ~= (n.indoor == true) then rank = d + N.OTHER_LAYER end
+					if not br or rank < br then best, bd, br = n, d, rank end
 				end
 			end
 		end
@@ -212,18 +220,120 @@ end
 local job
 local Push, Pop = U.HPush, U.HPop
 
+-- Standing inside a tunnel or cave (the game says indoors) on a passage's way through
+-- (NavPassages.lua): the nearest ground is the hill overhead, so start from the passage's
+-- mouths instead. Returns { [nodeId] = { yards inside, {x, y, ...} the way to that mouth } } or nil.
+local function SegDist(x, y, ax, ay, bx, by)
+	local dx, dy = bx - ax, by - ay
+	local l2 = dx * dx + dy * dy
+	local f = l2 > 0 and math.max(0, math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) or 0
+	return U.Dist(x, y, ax + dx * f, ay + dy * f)
+end
+N.PASSAGE_REACH = 8 -- yards from a passage's way through that still count as inside it
+function N.InsidePassage(inst, x, y)
+	if not (IsIndoors and IsIndoors()) then return nil end
+	local seeds
+	for _, k in ipairs(ns.navLinks and ns.navLinks[inst] or {}) do
+		local p = k.pts
+		if p and #p >= 4 then
+			local bq, bd
+			for q = 1, #p - 3, 2 do
+				local d = SegDist(x, y, p[q], p[q + 1], p[q + 2], p[q + 3])
+				if not bd or d < bd then bq, bd = q, d end
+			end
+			if bd and bd <= N.PASSAGE_REACH then
+				seeds = seeds or {}
+				local toA, ya = {}, U.Dist(x, y, p[bq], p[bq + 1])
+				for q = bq, 1, -2 do
+					toA[#toA + 1] = p[q]; toA[#toA + 1] = p[q + 1]
+					if q > 1 then ya = ya + U.Dist(p[q], p[q + 1], p[q - 2], p[q - 1]) end
+				end
+				local toB, yb = {}, U.Dist(x, y, p[bq + 2], p[bq + 3])
+				for q = bq + 2, #p - 1, 2 do
+					toB[#toB + 1] = p[q]; toB[#toB + 1] = p[q + 1]
+					if q + 3 <= #p then yb = yb + U.Dist(p[q], p[q + 1], p[q + 2], p[q + 3]) end
+				end
+				if not seeds[k.a] or ya < seeds[k.a][1] then seeds[k.a] = { ya, toA } end
+				if not seeds[k.b] or yb < seeds[k.b][1] then seeds[k.b] = { yb, toB } end
+			end
+		end
+	end
+	-- or in a cave with one way in (NavCaves.lua): start from its mouth
+	local spot = N.CaveSpot(inst, x, y)
+	local mouth = spot and N.CaveMouth(inst, spot)
+	if mouth and not seeds then
+		local p, back = spot.pts, {}
+		for q = #p - 1, 1, -2 do back[#back + 1] = p[q]; back[#back + 1] = p[q + 1] end
+		seeds = { [mouth.id] = { spot.secs * RUN, back } }
+	end
+	return seeds
+end
+
+-- Underground spots (NavCaves.lua: NPCs and mobs that stand in caves and tunnels below the
+-- ground, from the world database's heights): the one at a world point, if any.
+N.CAVE_REACH = 10
+function N.CaveSpot(inst, x, y)
+	local best, bd
+	for _, s in ipairs(ns.navCaves and ns.navCaves[inst] or {}) do
+		local d = U.Dist(x, y, s[1], s[2])
+		if d <= N.CAVE_REACH and (not bd or d < bd) then best, bd = s, d end
+	end
+	return best
+end
+-- The outdoor ground at a cave spot's way in (the first point of its way down).
+function N.CaveMouth(inst, spot)
+	local n, d = N.Nearest(inst, spot.pts[1], spot.pts[2], "out")
+	if n and d <= 25 then return n end
+end
+
 function N.Start(inst, sx, sy, tx, ty)
 	N.ForgetRoads()
-	local a = N.Nearest(inst, sx, sy)
+	local a = N.Nearest(inst, sx, sy, (IsIndoors and IsIndoors()) and "in" or "out")
 	local b = N.Nearest(inst, tx, ty)
 	if not a or not b then job = nil; return false end
-	job = { inst = inst, sx = sx, sy = sy, tx = tx, ty = ty, goal = b.id, g = { [a.id] = 0 }, prev = {}, done = {}, heap = U.NewHeap(), steps = 0,
-		best = a.id, bestH = U.Dist(a.x, a.y, tx, ty) }
+	local seeds = N.InsidePassage(inst, sx, sy)
+	-- going to someone in a cave below the ground: head for the cave's mouth, then the way down
+	local cave = N.CaveSpot(inst, tx, ty)
+	local door = cave and N.CaveMouth(inst, cave)
+	local hx, hy = tx, ty
+	if door then b = door; hx, hy = door.x, door.y end
+	job = { inst = inst, sx = sx, sy = sy, tx = tx, ty = ty, hx = hx, hy = hy, goal = b.id, goalPts = door and cave.pts,
+		g = {}, prev = {}, done = {}, heap = U.NewHeap(), steps = 0, best = a.id, bestH = U.Dist(a.x, a.y, hx, hy) }
 	-- long trips: lean harder on "towards the target" so the search reaches it in time
 	-- (a slightly longer way, but a real one, instead of giving up half way)
-	local far = U.Dist(a.x, a.y, tx, ty)
+	local far = U.Dist(a.x, a.y, hx, hy)
 	job.hw = far > 6000 and 2 or far > 2500 and 1.5 or ROAD
-	Push(job.heap, far * job.hw, a.id)
+	if seeds then
+		job.seedPts = {}
+		for id, sd in pairs(seeds) do
+			local n = NodeById(inst, id)
+			if n then
+				job.g[id] = sd[1]; job.seedPts[id] = sd[2]
+				Push(job.heap, sd[1] + U.Dist(n.x, n.y, hx, hy) * job.hw, id)
+			end
+		end
+	end
+	if not next(job.g) then
+		-- start from the nearest piece of ground, but also from the other pieces around you
+		-- (a bit dearer): with no height from the game, the nearest may be a ledge, roof or
+		-- tower top the map doesn't join up, while the floor you're on is a few yards over
+		local want = (IsIndoors and IsIndoors()) and "in" or "out"
+		job.g[a.id] = 0
+		Push(job.heap, far * job.hw, a.id)
+		local gx, gy = math.floor((ORIGIN - sy) / CHUNK), math.floor((ORIGIN - sx) / CHUNK)
+		for dy = -1, 1 do
+			for dx = -1, 1 do
+				for _, n in ipairs(Chunk(inst, gx + dx, gy + dy) or {}) do
+					local d = U.Dist(sx, sy, n.x, n.y)
+					if n.id ~= a.id and d <= N.SEED_REACH then
+						local c = d + N.SEED_EXTRA + ((want == "in") ~= (n.indoor == true) and N.OTHER_LAYER or 0)
+						job.g[n.id] = c
+						Push(job.heap, c + U.Dist(n.x, n.y, hx, hy) * job.hw, n.id)
+					end
+				end
+			end
+		end
+	end
 	job.start = a.id
 	return true
 end
@@ -238,15 +348,30 @@ local function PathTo(j, id)
 	local v = id
 	while v do table.insert(ids, 1, v); v = j.prev[v] end
 	local line = { j.sx, j.sy }
+	local sp = j.seedPts and j.seedPts[ids[1]] -- started inside a tunnel: its way out first
+	if sp then for q = 1, #sp do line[#line + 1] = sp[q] end end
 	local L = LinksOf(j.inst)
 	N.via = nil
 	for i = 2, #ids do
 		local k = L[ids[i - 1]] and L[ids[i - 1]][ids[i]]
-		if k then N.via = N.via or {}; N.via[#N.via + 1] = k.name end
+		if k and k.name then N.via = N.via or {}; N.via[#N.via + 1] = k.name end
 	end
-	for _, nid in ipairs(ids) do
+	for i, nid in ipairs(ids) do
 		local n = NodeById(j.inst, nid)
+		-- through a tunnel or cave (NavPassages.lua): follow the way inside, not a straight line through rock
+		local k = i > 1 and L[ids[i - 1]] and L[ids[i - 1]][nid]
+		if k and k.pts then
+			local p, fwd = k.pts, k.a == ids[i - 1]
+			for q = 1, #p - 1, 2 do
+				local r = fwd and q or #p - q
+				line[#line + 1] = p[r]; line[#line + 1] = p[r + 1]
+			end
+		end
 		line[#line + 1] = n.x; line[#line + 1] = n.y
+	end
+	local last = NodeById(j.inst, id)
+	if j.goalPts and last and U.Dist(last.x, last.y, j.hx, j.hy) < 40 then -- into the cave
+		for q = 1, #j.goalPts do line[#line + 1] = j.goalPts[q] end
 	end
 	line[#line + 1] = j.tx; line[#line + 1] = j.ty
 	line = N.Smooth(line)
@@ -287,7 +412,7 @@ function N.Step(budget, ms)
 				return "done", line, len
 			end
 			local n = NodeById(inst, id)
-			local h = U.Dist(n.x, n.y, j.tx, j.ty)
+			local h = U.Dist(n.x, n.y, j.hx, j.hy)
 			if h < j.bestH then j.best, j.bestH, j.bestAt = id, h, j.steps end
 			-- close, and nothing closer for a long while: the rest is a short straight walk
 			if j.bestH <= 40 and j.steps - (j.bestAt or 0) > 15000 then
@@ -316,7 +441,7 @@ function N.Step(budget, ms)
 						local ng = gn + step
 						if not g[m] or ng < g[m] then
 							g[m], prev[m] = ng, id
-							Push(heap, ng + U.Dist(o.x, o.y, j.tx, j.ty) * j.hw, m)
+							Push(heap, ng + U.Dist(o.x, o.y, j.hx, j.hy) * j.hw, m)
 						end
 					end
 				end

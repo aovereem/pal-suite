@@ -25,7 +25,7 @@ GameTooltip = { lines = lines, AddLine = function(self, t) lines[#lines + 1] = t
 SHIFT = false
 function IsShiftKeyDown() return SHIFT end
 `);
-const src=fs.readFileSync(path.join(__dirname,'..','PalTip.lua'),'utf8');
+const src=fs.readFileSync(path.join(__dirname,'..','..','WarlockPal','PalTip.lua'),'utf8');
 run('PalTip.lua (CashPal)',src,'CashPal');
 run('PalTip.lua (DropPal)',src,'DropPal'); // a second Pal's copy: must not set up twice
 run('test',`
@@ -59,6 +59,9 @@ function geterrorhandler() return function(m) reported = (reported or 0) + 1; LA
 GameTooltip.GetName = function() return "GameTooltip" end
 GameTooltipTextLeft1 = { GetText = function() return TEXT end }
 P.watch.gii[999] = { all = 7, fail = 7 }; P.watch.who[999] = "SomeAddon"; P.watch.since = NOW
+for i = 1, 10 do TEXT = "Retrieving item information"; P.Watch(GameTooltip, { id = i }); TEXT = "Item " .. i; P.Watch(GameTooltip, { id = i }) end
+ok(reported == nil, "sweeping over 10 unloaded items is not a flicker")
+P.watch.was, P.watch.id, P.watch.flips, P.watch.t0 = nil, nil, 0, nil
 for i = 1, 3 do TEXT = "Retrieving item information"; P.Watch(GameTooltip); TEXT = "Linen Cloth"; P.Watch(GameTooltip) end
 ok(reported == nil, "no report before 6 flips")
 TEXT = "Retrieving item information"; P.Watch(GameTooltip); TEXT = "Linen Cloth"; P.Watch(GameTooltip)

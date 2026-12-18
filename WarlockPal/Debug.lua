@@ -100,13 +100,15 @@ function D:Probe()
 	local plates, tokens, bars = 0, 0, 0
 	if C_NamePlate and C_NamePlate.GetNamePlates then
 		local okP, list = pcall(C_NamePlate.GetNamePlates)
-		if okP and type(list) == "table" then
+		list = okP and ns.C.Copy(list)
+		if list then
+			local F = ns.C.Field
 			for _, p in ipairs(list) do
 				plates = plates + 1
-				local t = p.namePlateUnitToken
+				local t = F(p, "namePlateUnitToken")
 				if type(t) == "string" and not IsSecret(t) then tokens = tokens + 1 end
-				local uf = type(p.UnitFrame) == "table" and p.UnitFrame
-				if uf and (uf.healthBar or uf.HealthBar or (type(uf.HealthBarsContainer) == "table" and uf.HealthBarsContainer.healthBar)) then
+				local uf = type(F(p, "UnitFrame")) == "table" and F(p, "UnitFrame")
+				if uf and (F(uf, "healthBar") or F(uf, "HealthBar") or F(F(uf, "HealthBarsContainer"), "healthBar")) then
 					bars = bars + 1
 				end
 			end

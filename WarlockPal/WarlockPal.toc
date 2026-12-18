@@ -1,9 +1,8 @@
 ## Interface: 16001
 ## Title: WarlockPal
 ## Category: Pals
-## Notes: Warlock tools in one place (one movable dock), each switchable on/off: item scores, CC tracker, DoT kill bar, DoT tracker, Soul Shards, Shadow Trance alert, pet bar, Sacrifice panic button, Life Tap hint, mana ticks (five-second rule + regen tick), channel tick marks, cooldown bar, reminders, trade Healthstone button, summon dial, best in slot list, character sheet with best-in-slot picks per slot. Works alone; NotePal can show warlock training and class quests.
-## Version: 0.26.4
-## OptionalDeps: NotePal
+## Notes: Warlock extras on top of ClassPal, in one movable dock, each switchable on/off: the wheel, CC tracker, DoT kill bar, DoT tracker, Soul Shards, Shadow Trance alert, pet bar, Sacrifice panic button, Life Tap hint, mana ticks (five-second rule + regen tick), channel tick marks, cooldown bar, reminders, trade Healthstone button, summon dial. Works alone; gear, the character sheet and leveling help are in ClassPal.
+## Version: 0.30.2
 ## IconTexture: Interface\Icons\Spell_Shadow_Possession
 ## SavedVariablesPerCharacter: WarlockPalDB
 ## AddonCompartmentFunc: WarlockPal_OnAddonCompartmentClick
@@ -15,14 +14,6 @@ Shell.lua
 Data.lua
 Core.lua
 Dock.lua
-Weights.lua
-BisData.lua
-SetData.lua
-Bis.lua
-ToNotePal.lua
-Api.lua
-Sheet.lua
-SheetTabs.lua
 CC.lua
 Dots.lua
 Tracker.lua
@@ -37,6 +28,5 @@ Cooldowns.lua
 Reminders.lua
 Trade.lua
 Summon.lua
-Leveling.lua
 Options.lua
 Debug.lua

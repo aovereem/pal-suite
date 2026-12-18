@@ -2,7 +2,7 @@
 
 A set of small, vanilla-looking addons for **World of Warcraft: Forever** (interface 16001). Every Pal works on its own: install only the ones you want. A few of them get extra features when another Pal is installed, and that's noted below.
 
-Every Pal has a minimap button. **Left-click** opens it, **right-click** opens its settings, and **drag** moves it. There are no slash commands to learn. If you hide a button, get it back from **Esc > Options > AddOns**.
+Every Pal has a minimap button. **Left-click** opens it, **right-click** opens its settings, and **drag** moves it. There are no slash commands to learn. If you hide a button, get it back from **Esc > Options > AddOns**. In the game's AddOns list, all the Pals sit together under one **Pals** header.
 
 ## Install
 
@@ -20,6 +20,7 @@ To update, copy the new folders over the old ones. Your settings are kept: they 
 | --- | --- |
 | **BagPal** | Extras for the game's own bags: which quest each quest item is for, marks on quest items and starters, item locks against selling and disenchanting, and a free-slot count. |
 | **CashPal** | On every item tooltip: vendor price, disenchant value (and into what), and the last auction house price, with the best of the three. Shares prices with guildies. Marks the cheapest items in your bags. |
+| **ClassPal** | For every class: best-in-slot gear with set bonuses and per-character tuning, a fuller character sheet, an upgrade score on item tooltips, and leveling help that sends new trainer spells to NotePal. |
 | **CraftPal** | Guild crafting directory: who can make an item, its materials, craft vs buy, a request board, cooldowns, and recipes nobody in the guild has. |
 | **DockPal** | One minimap button that holds the other addon buttons. |
 | **DropPal** | On every item tooltip: which creature or chest drops it best. Target a creature for its abilities, drops and gold per kill. |
@@ -30,7 +31,7 @@ To update, copy the new folders over the old ones. Your settings are kept: they 
 | **QuestPal** | Quests you can pick up now, which you've done, and where each quest chain leads. |
 | **ResellPal** | Auction house items that sell every day and are listed under their usual price right now: buy cheap, relist for a profit. |
 | **StatsPal** | Your Statistics (kills, deaths, gold...) next to any other player's. |
-| **WarlockPal** | Warlock tools in one dock, each switchable: DoT tracker and kill bar, Soul Shards, pet bar, mana ticks, reminders, best-in-slot lists and more. |
+| **WarlockPal** | Warlock extras in one dock, each switchable: DoT tracker and kill bar, Soul Shards, pet bar, mana ticks, reminders and more. Gear and leveling help live in ClassPal. |
 | **ErrorPal** (optional) | Catches Lua errors. If a Pal breaks, click the red bug on the minimap: a report opens already selected, press **Ctrl+C** and paste it into a [new issue](../../issues). |
 
 ### Better together (all optional)
@@ -38,7 +39,7 @@ To update, copy the new folders over the old ones. Your settings are kept: they 
 - **CashPal** adds auction prices to CraftPal, DropPal (gold per kill), GroupPal (loot rolls), NotePal and ResellPal (shares its scan).
 - **BagPal** item locks stop CashPal from marking locked items as junk.
 - **QuestPal** adds quest givers and the turn-in trip to MapPal, and NotePal can hold its route.
-- **NotePal** can hold ResellPal's sell list and WarlockPal's training reminders.
+- **NotePal** can hold ResellPal's sell list and ClassPal's training reminders.
 
 ## Auction house prices, and where they come from
 

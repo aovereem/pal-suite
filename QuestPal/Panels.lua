@@ -124,8 +124,10 @@ function P.TagFor(id)
 end
 
 local busy = false
+local TagVisibleRows
 local function TagRow(text)
 	if busy or not S().logTags then return end
+	if U.InCombat() then return U.AfterCombat("log tags", function() TagVisibleRows() end) end
 	local row = hookedText[text]
 	local id = row and row.questID
 	if not id then return end
@@ -140,7 +142,7 @@ local function TagRow(text)
 	busy = false
 end
 
-local function TagVisibleRows()
+function TagVisibleRows()
 	local pool = QuestScrollFrame and QuestScrollFrame.titleFramePool
 	if not (pool and pool.EnumerateActive) then return end
 	for row in pool:EnumerateActive() do
@@ -166,7 +168,10 @@ local function HookLog()
 	end
 	-- modern map quest log
 	if type(QuestLogQuests_Update) == "function" then
-		hooksecurefunc("QuestLogQuests_Update", function() U.Guard("quest log tags", TagVisibleRows) end)
+		hooksecurefunc("QuestLogQuests_Update", function()
+			if U.InCombat() then return U.AfterCombat("log tags", function() TagVisibleRows() end) end
+			U.Guard("quest log tags", TagVisibleRows)
+		end)
 	end
 	if type(QuestMapFrame_ShowQuestDetails) == "function" then
 		hooksecurefunc("QuestMapFrame_ShowQuestDetails", function(questID) mapQuest = questID; later() end)
@@ -189,11 +194,11 @@ local function OnAccepted(a, b)
 	if not q then return end
 	local s = C.Summary(id)
 	if s.more == 0 then
-		U.Print(("|cffffffff%s|r: |cffff5555no follow-up quest|r."):format(q.name))
+		U.Print(("%s: |cffff5555no follow-up quest|r."):format(U.QuestLink(id, q.name)))
 	else
 		local nxt = {}
-		for _, n in ipairs(C.Next(id)) do nxt[#nxt + 1] = C.Get(n).name end
-		U.Print(("|cffffffff%s|r: |cff55ff55%d more quest%s in this chain|r (next: %s)."):format(q.name, s.more, s.more == 1 and "" or "s", table.concat(nxt, ", ")))
+		for _, n in ipairs(C.Next(id)) do nxt[#nxt + 1] = U.QuestLink(n, C.Get(n).name) end
+		U.Print(("%s: |cff55ff55%d more quest%s in this chain|r (next: %s)."):format(U.QuestLink(id, q.name), s.more, s.more == 1 and "" or "s", table.concat(nxt, ", ")))
 	end
 	local pick = ns.Rewards.PickLine(id)
 	if pick then U.Print(pick) end
@@ -201,7 +206,7 @@ local function OnAccepted(a, b)
 		if d.steps == 0 then
 			U.Print(("%s |cff66bbffThis is a %s quest: %s.|r"):format(C.InstanceIcon(d.kind), d.kind, d.name))
 		else
-			U.Print(("%s |cff66bbffLeads to %s %s: %s, %d quest%s later.|r"):format(C.InstanceIcon(d.kind), d.kind == "raid" and "a" or "a", d.kind, d.name, d.steps, d.steps == 1 and "" or "s"))
+			U.Print(("%s |cff66bbffLeads to a %s: %s, %d quest%s later|r %s"):format(C.InstanceIcon(d.kind), d.kind, d.name, d.steps, d.steps == 1 and "" or "s", U.TabLink("dungeons", "Dungeons")))
 		end
 	end
 end

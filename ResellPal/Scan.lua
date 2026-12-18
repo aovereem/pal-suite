@@ -226,10 +226,22 @@ end
 S.trimmed = {}
 
 local baseKeys -- base item id -> its variant keys
+-- Only items the game already has: asking for others here would load every item in
+-- a search's results (the game itself loads only the rows you can see).
+local function Cached(id)
+	local f = C_Item and C_Item.IsItemDataCachedByID
+	if type(f) ~= "function" then return false end
+	local ok, yes = pcall(f, id)
+	return ok and yes == true
+end
+S.Cached = Cached
+
 local function VariantName(key)
-	local name = U.GetItemInfo(ns.F.VariantString(key) or "")
-	if name then return name end
-	return U.SavedName and (U.SavedName(key))
+	local saved = U.SavedName and (U.SavedName(key))
+	if saved then return saved end
+	local id = tonumber(key:match("^(%d+)"))
+	if not (id and Cached(id)) then return nil end
+	return (U.GetItemInfo(ns.F.VariantString(key) or ""))
 end
 
 function S.OnBrowse()
@@ -244,12 +256,29 @@ function S.OnBrowse()
 		if k and k.itemID and p and p > 0 then
 			ids[k.itemID] = true
 			if not byId[k.itemID] or p < byId[k.itemID] then byId[k.itemID] = p end
-			local info = AH.GetItemKeyInfo(k)
-			local n = info and info.itemName
-			if n and (not byName[n] or p < byName[n]) then byName[n] = p end
 		end
 	end
 	if not next(ids) then return end
+	-- names (to tell suffixes apart) only for gear with suffix data, and only if loaded
+	if d and d.variants and not baseKeys then
+		baseKeys = {}
+		for key in pairs(d.variants) do
+			local id = tonumber(key:match("^(%d+)"))
+			if id then baseKeys[id] = baseKeys[id] or {}; table.insert(baseKeys[id], key) end
+		end
+	end
+	local named = {}
+	for _, res in ipairs(results) do
+		local k, p = res.itemKey, res.minPrice
+		if k and k.itemID and p and p > 0 and baseKeys and baseKeys[k.itemID] and Cached(k.itemID) then
+			local info = AH.GetItemKeyInfo(k)
+			local n = info and info.itemName
+			if n then
+				named[k.itemID] = true
+				if not byName[n] or p < byName[n] then byName[n] = p end
+			end
+		end
+	end
 	local changed = false
 	for id, p in pairs(byId) do
 		if d and d.items and d.items[id] and not (d.variants and ns.F.VariantBases()[id]) then
@@ -257,14 +286,7 @@ function S.OnBrowse()
 		end
 	end
 	if d and d.variants then
-		if not baseKeys then
-			baseKeys = {}
-			for key in pairs(d.variants) do
-				local id = tonumber(key:match("^(%d+)"))
-				if id then baseKeys[id] = baseKeys[id] or {}; table.insert(baseKeys[id], key) end
-			end
-		end
-		for id in pairs(ids) do
+		for id in pairs(named) do -- a suffix not named in the results is gone only if we could read the names
 			for _, key in ipairs(baseKeys[id] or {}) do
 				local n = VariantName(key)
 				if n and (byName[n] or full) then S.checked[key] = { t = now, min = byName[n] }; changed = true end

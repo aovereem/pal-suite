@@ -2,7 +2,7 @@
 ## Title: StatsPal
 ## Category: Pals
 ## Notes: Your Statistics (kills, deaths, gold...) and any player's, side by side. Opens beside the Inspect window.
-## Version: 0.7.0
+## Version: 0.8.0
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_02
 ## SavedVariables: StatsPalDB
 ## AddonCompartmentFunc: StatsPal_OnAddonCompartmentClick

@@ -3,7 +3,8 @@ local ADDON, ns = ...
 local U = ns.U
 
 local DEFAULTS = { rollHelp = true, minQuality = 2, prepChat = true, repairAt = 50, bagsAt = 8, minimapHide = false,
-	atVendor = true, onJoin = true, atEntrance = true }
+	atVendor = true, onJoin = true, atEntrance = true, coach = true,
+	guildShare = true, guildSpares = true }
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
@@ -22,6 +23,10 @@ frame:SetScript("OnEvent", function(_, event, name)
 	U.Guard("setting up roll help", ns.Loot.Init)
 	U.Guard("setting up the window", ns.Window.Init)
 	U.Guard("setting up the prep notes", ns.Auto.Init)
+	U.Guard("setting up party sharing", ns.Share.Init)
+	U.Guard("setting up the run coach", ns.Coach.Init)
+	U.Guard("setting up guild sharing", ns.Guild.Init)
+	U.Guard("setting up guild tooltips", ns.Guild.InitTooltip)
 	U.Guard("adding the options page", ns.Minimap.OptionsPage)
 end)
 

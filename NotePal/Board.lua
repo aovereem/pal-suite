@@ -60,10 +60,31 @@ local function VendorItem(item)
 	return ok and type(n) == "number" and n > 0 and item.id or nil
 end
 B.VendorItem = VendorItem
+local function Verb(item) return (Plain(item and item.text):match("^%s*(%a+)") or ""):lower() end
+-- "Farm 20 Small Egg" (mobs drop it) or "Kill 10 boars": MapPal finds the best spot.
+-- -> "item" / "mob" / nil
+local function FarmKind(item)
+	local api = MapPal()
+	if not (api and item and type(api.FarmItem) == "function") then return nil end
+	if item.kind == "item" and item.id and not item.met and Verb(item) ~= "buy" and Verb(item) ~= "sell" then
+		local ok, yes = pcall(api.CanFarm, item.id)
+		return ok and yes and "item" or nil
+	end
+	if item.kind == "count" and type(item.name) == "string" and (item.have or 0) < (item.need or 1) then
+		local ok, kind = pcall(api.CanFarmName, item.name)
+		return ok and kind or nil
+	end
+end
+B.FarmKind = FarmKind
+-- a vendor sells it and you'd rather buy it than farm it
+local function BuyIt(item)
+	local vend = VendorItem(item)
+	return vend and (Verb(item) == "buy" or not FarmKind(item)) and vend or nil
+end
 local function CanMap(item)
 	if not (item and MapPal()) then return false end
 	return (type(item.map) == "table" and item.map.mapID and item.map.x) or (item.kind == "quest" and item.id and MapPalAPI.RouteToQuest)
-		or VendorItem(item) and true or false
+		or VendorItem(item) and true or FarmKind(item) and true or false
 end
 B.CanMap = CanMap
 function B.MapPath(item)
@@ -74,9 +95,15 @@ function B.MapPath(item)
 		ok, done = pcall(api.RouteTo, item.map.mapID, item.map.x, item.map.y, item.map.name or Plain(item.text))
 	elseif item.kind == "quest" and item.id and api.RouteToQuest then
 		ok, done = pcall(api.RouteToQuest, item.id, Plain(item.text))
-	elseif VendorItem(item) and api.RouteToVendor then
+	elseif BuyIt(item) and api.RouteToVendor then
 		ok, done = pcall(api.RouteToVendor, item.id)
 		if ok then return done end -- MapPal says what went wrong itself
+	elseif FarmKind(item) == "item" and item.id then
+		ok, done = pcall(api.FarmItem, item.id, item.need, ns.Track and ns.Track.ItemCount(item.id))
+		if ok then return done end
+	elseif FarmKind(item) then
+		ok, done = pcall(api.FarmName, item.name, (item.need or 1) - (item.have or 0))
+		if ok then return done end
 	end
 	if not (ok and done) and UIErrorsFrame then UIErrorsFrame:AddMessage("NotePal: can't find that on the map.", 1, 0.3, 0.3) end
 	return ok and done
@@ -209,7 +236,15 @@ local function TaskTooltip(row)
 		if type(near) == "table" and near.name then
 			GameTooltip:AddLine(("Nearest seller: %s%s, %s (%s)"):format(near.name, near.title and (" <" .. near.title .. ">") or "", near.zone or "?", near.far or "?"), 0.6, 0.75, 0.85, true)
 		end
-		if vend then GameTooltip:AddLine("Alt+click: map the path to the nearest seller (MapPal)", 0.5, 0.8, 1, true)
+		local farm = not (type(item.map) == "table" and item.map.mapID) and not BuyIt(item) and FarmKind(item)
+		local hint = farm and type(MapPalAPI.FarmHint) == "function" and select(2, pcall(MapPalAPI.FarmHint,
+			farm == "item" and item.kind == "item" and item.id or item.name, (item.need or 1) - (item.have or 0)))
+		if type(hint) == "table" and hint.name then
+			GameTooltip:AddLine(("Best spot: %s, %s (%s, about %s to farm)"):format(hint.name, hint.zone or "?",
+				hint.far == "here" and "you're there" or (hint.far .. (hint.far == "another continent" and "" or " away")), hint.mins or "?"), 0.6, 0.75, 0.85, true)
+		end
+		if farm then GameTooltip:AddLine("Alt+click: loop round the best spot to farm it, spawns shown on the map (MapPal)", 0.5, 0.8, 1, true)
+		elseif vend then GameTooltip:AddLine("Alt+click: map the path to the nearest seller (MapPal)", 0.5, 0.8, 1, true)
 		elseif CanMap(item) then GameTooltip:AddLine("Alt+click: map the path (MapPal)", 0.5, 0.8, 1, true)
 		elseif CanBreak(item) then
 			GameTooltip:AddLine(item.broken and "Alt+click: fold the materials back up" or "Alt+click: break it down into in-between crafts and raw materials", 0.5, 0.8, 1, true)
@@ -538,6 +573,8 @@ function B.Refresh()
 		sugg:Hide()
 	end
 	board:SetHeight(y + 2)
+	-- Only the title has to stay on screen. Clamping the whole list made the game push
+	-- a long list up the screen (over the minimap) to fit its bottom on screen.
 	if editor and editor:IsShown() then B.PlaceEditor() end
 	if B.ApplyTracker then B.ApplyTracker() end
 end
@@ -802,6 +839,12 @@ local function SavePos()
 		Cfg().pos = { point, rel, x, y }
 		return
 	end
+	local sw = UIParent.GetWidth and UIParent:GetWidth()
+	local sh = UIParent.GetHeight and UIParent:GetHeight()
+	if type(sw) == "number" and type(sh) == "number" and sw > 0 and sh > 0 then
+		l = math.max(0, math.min(l, sw - (board:GetWidth() or 0)))
+		t = math.max(TITLE_H, math.min(t, sh))
+	end
 	board:ClearAllPoints()
 	board:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
 	Cfg().pos = { "TOPLEFT", "BOTTOMLEFT", l, t }
@@ -848,7 +891,9 @@ function B.Create()
 	board = CreateFrame("Frame", "NotePalBoard", UIParent)
 	board:SetSize(WIDTH, 60)
 	board:SetFrameStrata("LOW")
-	board:SetClampedToScreen(true)
+	-- not clamped by the game: a long list made it push the whole list (title too) up
+	-- the screen. SavePos keeps the title on screen instead; the list may run off the bottom.
+	board:SetClampedToScreen(false)
 	board:SetMovable(true)
 	board:ClearAllPoints()
 	local p = cfg.pos

@@ -65,6 +65,7 @@ local MECHANICS = { [1] = "Charm", [2] = "Disorient", [3] = "Disarm", [5] = "Fea
 local RESISTS = { "Fire", "Nature", "Frost", "Shadow", "Arcane", "Holy" }
 
 local cache = {}
+function E.ClearCache() cache = {} end
 function E.Get(id)
 	if cache[id] ~= nil then return cache[id] or nil end
 	local raw = ns.enemies and ns.enemies[id]
@@ -84,6 +85,25 @@ function E.Get(id)
 		if it then
 			d.drops[#d.drops + 1] = { id = tonumber(it), pct = tonumber(pct), quest = rest:find(":q", 1, true) ~= nil,
 				kills = tonumber(rest:match(":n(%d+)")), count = tonumber(rest:match(":x([%d%.]+)")) or 1 }
+		end
+	end
+	-- Forever's own dungeons: where only "seen dropping" is known, your guild's pooled kills give the chance
+	local GL = ns.GuildLoot
+	if GL and GL.Chance then
+		local unknown, have = #d.drops == 0, {}
+		for _, dr in ipairs(d.drops) do
+			have[dr.id] = true
+			if dr.pct < 0 then
+				unknown = true
+				local c, k = GL.Chance(id, dr.id)
+				if c then dr.pct, dr.guild = c, k end
+			end
+		end
+		local k, items = GL.Pooled(id)
+		if unknown and k >= GL.MIN_KILLS and select(3, GL.Pooled(id)) > 0 then
+			for it, c in pairs(items) do
+				if not have[it] then d.drops[#d.drops + 1] = { id = it, pct = c / k * 100, guild = k, count = 1 } end
+			end
 		end
 	end
 	local immune = {}
@@ -188,6 +208,7 @@ local function QualityHex(q)
 end
 
 function E.Pct(p)
+	if p < 0 then return "unknown" end -- seen dropping, chance not known yet
 	if p >= 99.95 then return "100%" end
 	if p >= 10 then return ("%d%%"):format(math.floor(p + 0.5)) end
 	if p >= 1 then return ("%.1f%%"):format(p) end
@@ -221,7 +242,7 @@ function E.Value(d)
 	if not d then return 0, 0, {}, 0 end
 	local parts, loading, total = {}, 0, d.coin or 0
 	for _, it in ipairs(d.drops) do
-		if not it.quest then
+		if not it.quest and it.pct >= 0 then
 			local v = E.ItemValue(it.id)
 			if v == nil then
 				loading = loading + 1
@@ -272,11 +293,31 @@ local function Looted()
 		end
 	end
 	n = #guids
+	local hidden = false
 	if slots > 0 and n == 0 then
 		-- the game hid who the loot came from: count the window unless it's a chest, node or fish
 		local okS, src = pcall(GetLootSourceInfo, 1)
-		if not okS or src == nil or Secret(src) then n = 1 end
+		if not okS or src == nil or Secret(src) then n = 1; hidden = true end
 	end
+	-- inside a dungeon the game hides the corpse: the first such loot window after a boss fight is that boss's
+	local b = E.boss
+	if hidden and store and b and not b.used and now - b.t < 120 then
+		b.used = true
+		local rec = store.looted[b.id] or { k = 0, i = {} }
+		store.looted[b.id] = rec
+		rec.k = rec.k + 1
+		for slot = 1, slots do
+			local okL, link = pcall(GetLootSlotLink, slot)
+			local item = okL and type(link) == "string" and not Secret(link) and tonumber(link:match("item:(%d+)"))
+			if item then
+				local okQ, _, _, q = pcall(GetLootSlotInfo, slot)
+				q = (okQ and type(q) == "number" and not Secret(q) and q > 0) and q or 1
+				rec.i[item] = (rec.i[item] or 0) + q
+			end
+		end
+		cache[b.id] = nil
+	end
+	if (#guids > 0 or hidden) and ns.GuildLoot then ns.GuildLoot.Publish() end
 	for _ = 1, n do kills[#kills + 1] = now end
 	while kills[1] and now - kills[1] > WINDOW do table.remove(kills, 1) end
 	if n > 0 and E.onKill then E.onKill() end
@@ -350,6 +391,9 @@ function E.DroppedBy(item)
 	end
 	return dropIndex[item] or {}
 end
+
+-- a boss fight in your dungeon just ended in a kill: its loot window is coming
+function E.SetBoss(id) E.boss = id and { id = id, t = GetTime() } or nil end
 
 -- what you've looted from this kind of creature: kills, { [itemID] = count }
 function E.Looted(id)

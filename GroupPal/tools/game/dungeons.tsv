@@ -1,0 +1,96 @@
+# build 1.60.1.71427
+# lfg<TAB>id<TAB>name<TAB>faction(-1 both,0 horde,1 alliance)<TAB>level
+lfg	1	Wailing Caverns	-1	17
+lfg	2	Scholomance	-1	57
+lfg	3	Ragefire Chasm	0	13
+lfg	5	Deadmines	-1	16
+lfg	7	Shadowfang Keep	-1	18
+lfg	9	Blackfathom Deeps	-1	22
+lfg	11	Stormwind Stockades	1	23
+lfg	13	Gnomeregan	-1	25
+lfg	15	Razorfen Kraul	-1	24
+lfg	17	Scarlet Monastery	-1	30
+lfg	19	Razorfen Downs	-1	34
+lfg	21	Uldaman	-1	35
+lfg	23	Zul'Farak	-1	42
+lfg	25	Maraudon	-1	42
+lfg	27	Sunken Temple	-1	45
+lfg	29	Blackrock Depths	-1	48
+lfg	31	Lower Blackrock Spire	-1	53
+lfg	33	Dire Maul - East	-1	54
+lfg	35	Dire Maul - West	-1	54
+lfg	37	Dire Maul - North	-1	54
+lfg	39	Stratholme	-1	55
+lfg	41	Zul'Gurub	-1	60
+lfg	43	Upper Blackrock Spire	-1	53
+lfg	45	Onyxia	-1	60
+lfg	47	Molten Core	-1	60
+lfg	49	Blackwing Lair	-1	60
+lfg	3271	City of Dalaran	-1	28
+lfg	3272	Ruins of Lordaeron	-1	15
+lfg	3273	Hall of Thanes	-1	13
+lfg	3274	Excavation Site: Wetlands	-1	26
+lfg	3267	The Shaper's Terrace	-1	60
+lfg	3268	Blackmaw Hold	-1	55
+lfg	3269	Alcaz Prison	-1	48
+lfg	3270	The Drowned City	-1	35
+lfg	3275	Krol'dok Stronghold	-1	40
+# map<TAB>id<TAB>name<TAB>instanceType(1 dungeon,2 raid)<TAB>maxPlayers
+map	13	Test Dungeon	1	0
+map	29	CashTest	1	10
+map	33	Shadowfang Keep	1	10
+map	34	Stormwind Stockade	1	10
+map	36	Deadmines	1	10
+map	43	Wailing Caverns	1	10
+map	44	<unused> Monastery	1	10
+map	47	Razorfen Kraul	1	10
+map	48	Blackfathom Deeps	1	10
+map	70	Uldaman	1	10
+map	90	Gnomeregan	1	10
+map	109	Sunken Temple	1	20
+map	129	Razorfen Downs	1	10
+map	169	Emerald Dream	2	40
+map	189	Scarlet Monastery	1	10
+map	209	Zul'Farrak	1	10
+map	229	Blackrock Spire	1	10
+map	230	Blackrock Depths	1	5
+map	249	Onyxia's Lair	2	40
+map	269	Caverns of Time	1	10
+map	289	Scholomance	1	5
+map	309	Zul'Gurub	2	20
+map	329	Stratholme	1	5
+map	349	Maraudon	1	10
+map	389	Ragefire Chasm	1	10
+map	409	Molten Core	2	40
+map	429	Dire Maul	1	5
+map	469	Blackwing Lair	2	40
+map	509	Ruins of Ahn'Qiraj	2	20
+map	531	Ahn'Qiraj Temple	2	40
+map	533	Naxxramas	2	40
+map	2720	The Searing Basin	1	0
+map	2784	Demon Fall Canyon	1	5
+map	2789	The Tainted Scar	2	40
+map	2791	Storm Cliffs	2	40
+map	2804	The Crystal Vale	2	0
+map	2806	Shadow Hold	1	0
+map	2807	Burning of Andorhal	1	0
+map	2817	Starfall Barrow Den	1	0
+map	2832	Nightmare Grove	2	0
+map	2853	Deadwind Pass	1	0
+map	2856	Scarlet Enclave	2	0
+map	2875	Karazhan Crypts	1	0
+map	2902	The Scarab Dais	1	0
+map	2921	Naxxramas	1	0
+map	2959	City of Dalaran	1	0
+map	2981	Hyjal Summit	2	0
+map	2998	Excavation Site: Wetlands	1	0
+map	2999	Ruins of Lordaeron	1	0
+map	3052	The Barrow Deeps	2	0
+map	3065	The Hall of Thanes	1	0
+map	3109	Manor Mistmantle	1	0
+map	2970	The Drowned City	1	0
+map	2974	Blackmaw Hold	1	0
+map	2994	Alcaz Prison	1	0
+map	3001	The Shaper's Terrace	1	0
+map	3039	Krol'dok Stronghold	1	0
+map	3049	Archimonde's Fall	1	0

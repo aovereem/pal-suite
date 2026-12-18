@@ -4,25 +4,28 @@ local _, ns = ...
 local D = {}
 ns.Data = D
 
--- Classic dungeon level ranges. keys = the name as the quest log and the instance call it, lowercased,
--- without a leading "the ".
-D.DUNGEONS = {
-	{ "Ragefire Chasm", 13, 18 }, { "Wailing Caverns", 17, 24 }, { "The Deadmines", 17, 26, "deadmines" },
-	{ "Shadowfang Keep", 22, 30 }, { "Blackfathom Deeps", 24, 32 }, { "The Stockade", 24, 32, "stormwind stockade" },
-	{ "Gnomeregan", 29, 38 }, { "Razorfen Kraul", 29, 38 }, { "Scarlet Monastery", 34, 45 },
-	{ "Razorfen Downs", 37, 46 }, { "Uldaman", 41, 51 }, { "Zul'Farrak", 42, 46 }, { "Maraudon", 46, 55 },
-	{ "The Temple of Atal'Hakkar", 50, 56, "sunken temple" }, { "Blackrock Depths", 52, 60 },
-	{ "Blackrock Spire", 55, 60, "lower blackrock spire", "upper blackrock spire" }, { "Dire Maul", 55, 60 },
-	{ "Scholomance", 58, 60 }, { "Stratholme", 58, 60 },
-}
+-- Dungeons come from the game's own tables (Places.lua, built by tools/build_places.py): every dungeon
+-- the game's dungeon finder lists, including Forever's own, with the level the game tunes it for.
+-- Looked up by any of its names (zone, instance, dungeon finder), lowercased without a leading "the ",
+-- or by instance map id (GetInstanceInfo's 8th value).
 local function Key(name) return (tostring(name or ""):lower():gsub("^the ", "")) end
 D.Key = Key
-D.BY_KEY = {}
-for _, d in ipairs(D.DUNGEONS) do
-	D.BY_KEY[Key(d[1])] = d
-	for i = 4, #d do D.BY_KEY[Key(d[i])] = d end
+local byKey, byMap
+local function Index()
+	if byKey then return end
+	byKey, byMap, D.DUNGEONS = {}, {}, {}
+	for _, row in ipairs(ns.Places and ns.Places.dungeons or {}) do
+		local d = { row[1], name = row[1], level = row[2], map = row[3], faction = row[4], names = {} }
+		D.DUNGEONS[#D.DUNGEONS + 1] = d
+		byMap[row[3]] = d
+		for i = 1, #row do
+			if type(row[i]) == "string" then byKey[Key(row[i])] = d; d.names[#d.names + 1] = row[i] end
+		end
+	end
 end
-function D.Dungeon(name) return name and D.BY_KEY[Key(name)] end
+function D.Dungeon(name) Index(); return name and byKey[Key(name)] end
+function D.DungeonByMap(id) Index(); return id and byMap[id] end
+function D.Dungeons() Index(); return D.DUNGEONS end
 
 -- Best armor a class should roll Need on (1 cloth, 2 leather, 3 mail, 4 plate). Mail/plate from level 40.
 function D.BestArmor(class, level)
@@ -66,12 +69,35 @@ D.ANYONE = { INVTYPE_NECK = true, INVTYPE_FINGER = true, INVTYPE_TRINKET = true,
 
 -- Group buffs: shown as missing on a member only when someone in the group can cast them.
 D.BUFFS = {
-	{ label = "Fortitude", class = "PRIEST", names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
-	{ label = "Mark of the Wild", class = "DRUID", names = { "Mark of the Wild", "Gift of the Wild" } },
-	{ label = "Intellect", class = "MAGE", names = { "Arcane Intellect", "Arcane Brilliance" }, manaOnly = true },
+	{ label = "Fortitude", class = "PRIEST", ids = { 1243, 21562 }, names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
+	{ label = "Mark of the Wild", class = "DRUID", ids = { 1126, 21849 }, names = { "Mark of the Wild", "Gift of the Wild" } },
+	{ label = "Intellect", class = "MAGE", ids = { 1459, 23028 }, names = { "Arcane Intellect", "Arcane Brilliance" }, manaOnly = true },
 }
 D.MANA = { PRIEST = 1, MAGE = 1, WARLOCK = 1, DRUID = 1, SHAMAN = 1, PALADIN = 1, HUNTER = 1 }
 D.SOULSTONE_BUFF = "Soulstone Resurrection"
+D.SOULSTONE_ID = 20707
+
+-- Buff names as the game spells them (from the spell ids, so they follow the client's language and any
+-- rename); the typed names are only the fallback when the game won't say.
+local function GameName(id)
+	local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+	if type(get) ~= "function" then return nil end
+	local ok, n = pcall(get, id)
+	if ok and type(n) == "string" and n ~= "" and not (issecretvalue and issecretvalue(n)) then return n end
+end
+function D.BuffNames(b)
+	if not b.resolved then
+		local out = {}
+		for i, id in ipairs(b.ids or {}) do out[#out + 1] = GameName(id) or b.names[i] end
+		for _, n in ipairs(b.names) do out[#out + 1] = n end
+		b.resolved = out
+	end
+	return b.resolved
+end
+function D.SoulstoneName()
+	D.soulstoneName = D.soulstoneName or GameName(D.SOULSTONE_ID) or D.SOULSTONE_BUFF
+	return D.soulstoneName
+end
 
 -- Class reagents to carry into a dungeon: { item ids, want, label, from level }
 D.REAGENTS = {

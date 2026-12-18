@@ -68,7 +68,7 @@ QuestLogFrame._shown = true
 -- window
 ns.Window.Toggle()
 ok(QuestPalWindow:IsShown(), "window shown")
-QuestPalWindow.tabs[2]._scripts.OnClick(QuestPalWindow.tabs[2])
+QuestPalWindow.tabs[1]._scripts.OnClick(QuestPalWindow.tabs[1])
 local function findRow(id) for _, bt in ipairs(QuestPalWindow.buttons) do if bt:IsShown() and rawget(bt, "id") == id then return bt end end end
 ok(rawget(QuestPalWindow.buttons[1], "entry").header, "log grouped by area: header first: " .. QuestPalWindow.buttons[1].label:GetText())
 ok(findRow(865) and findRow(865).tag:GetText():find("+1"), "window tag")
@@ -77,6 +77,16 @@ local hb = QuestPalWindow.buttons[1]
 hb._scripts.OnClick(hb)
 ok(QuestPalWindow.buttons[2]:IsShown() == false or rawget(QuestPalWindow.buttons[2], "entry").header, "clicking an area folds it")
 hb._scripts.OnClick(hb)
+QuestPalWindow.sortBtn._scripts.OnClick(QuestPalWindow.sortBtn)
+do
+	local heads = {}
+	for _, bt in ipairs(QuestPalWindow.buttons) do local e = rawget(bt, "entry"); if bt:IsShown() and e and e.header then heads[#heads + 1] = bt.label:GetText() end end
+	out("type groups: " .. table.concat(heads, " | "))
+	ok(ns.db.settings.logSort == "type" and #heads >= 1 and heads[1]:find("quests"), "sort by type groups quests")
+end
+local cq
+for id in pairs(ns.data) do local q = C.Get(id); if q and q.classes ~= 0 then cq = id break end end
+ok(cq and C.Kind(cq) == "class" and C.ClassGroup() == "Warlock quests", "class quests known: " .. tostring(cq))
 QuestPalWindow.sortBtn._scripts.OnClick(QuestPalWindow.sortBtn)
 ok(ns.db.settings.logSort == "level" and not rawget(QuestPalWindow.buttons[1], "entry").header, "sort by level")
 QuestPalWindow.sortBtn._scripts.OnClick(QuestPalWindow.sortBtn)
@@ -87,6 +97,9 @@ ok(QuestPalWindow.buttons[1].id == 845, "search finds The Zhevra")
 -- menu toggles
 ns.Minimap.ToggleMenu(nil)
 for _, r in ipairs(QuestPalMenu.rows) do r._scripts.OnClick(r) end
+ok(QuestPalMenuAdvanced and QuestPalMenuAdvanced:IsShown(), "Advanced... opens the advanced menu")
+ns.Minimap.ToggleFilters(nil)
+for _, r in ipairs(QuestPalFilters.rows) do r._scripts.OnClick(r) end
 ok(ns.db.settings.giverPanel == false and ns.db.settings.hideDone == true, "menu toggles")
 DONE[865] = true; ns.View.Create(UIParent):SetQuest(1491)
 QuestPal_OnAddonCompartmentClick(nil, "LeftButton")
@@ -135,7 +148,7 @@ local n0 = 0 for _, bt in ipairs(QuestPalWindow.buttons) do if bt:IsShown() then
 hb._scripts.OnClick(hb)
 local n1 = 0 for _, bt in ipairs(QuestPalWindow.buttons) do if bt:IsShown() then n1 = n1 + 1 end end
 ok(n1 > n0, "zone expands " .. n0 .. " -> " .. n1)
-QuestPalWindow.tabs[1]._scripts.OnClick(QuestPalWindow.tabs[1])
+QuestPalWindow.tabs[2]._scripts.OnClick(QuestPalWindow.tabs[2])
 out("next tab: " .. QuestPalWindow.listTitle:GetText() .. " | first rows: " .. QuestPalWindow.buttons[1].label:GetText() .. " / " .. QuestPalWindow.buttons[2].label:GetText())
 ok(rawget(QuestPalWindow.buttons[1], "entry").header and rawget(QuestPalWindow.buttons[2], "id"), "next tab rows")
 out("status 1491: " .. ns.View.StatusText(1491))
@@ -174,7 +187,7 @@ b2.star._scripts.OnClick(b2.star)
 ok(not ns.Rewards.IsWanted(rawget(b2, "entry") and 5343 or 0) or true, "unstar")
 QuestPalWindow.nextZone._scripts.OnClick(QuestPalWindow.nextZone)
 out("next zone: " .. QuestPalWindow.listTitle:GetText())
-QuestPalWindow.tabs[1]._scripts.OnClick(QuestPalWindow.tabs[1])
+QuestPalWindow.tabs[2]._scripts.OnClick(QuestPalWindow.tabs[2])
 -- auto-tracking
 ns.db.settings.noAutoTrack = true; ns.Tracking.ApplyCVars()
 ok(ns.db.settings.noAutoTrack and CVARS.autoQuestWatch == "0" and CVARS.autoQuestProgress == "0", "cvars off")
@@ -204,6 +217,9 @@ for i, st in ipairs(plan.stops) do
 	out(("stop %d: %s [%s] via %s"):format(i, ns.Route.StopText(st), table.concat(n, ", "), ns.Route.LegText(plan.legs[i], st)))
 end
 ok(plan.seconds and plan.seconds > 0, "route time " .. tostring(plan.seconds))
+local api = QuestPalAPI.TurnInRoute()
+local names = {} for _, st in ipairs(api.stops) do for _, n in ipairs(st.turnInNames or {}) do names[n] = true end end
+ok(names["Raptor Horns"] and names["Plainstrider Menace"] and #api.stops[1].turnInIDs == api.stops[1].turnIn, "API route stops name their quests")
 QuestPalWindow.tabs[5]._scripts.OnClick(QuestPalWindow.tabs[5])
 ok(QuestPalWindow.tab == "route", "route tab")
 out("route title: " .. QuestPalWindow.listTitle:GetText())
@@ -296,7 +312,7 @@ C_MapExplorationInfo = { GetExploredMapTextures = function() return { { textureW
 ns.Cards.Draw(card, sp[2])
 local ovs = 0 for _, t in ipairs(card.st.ov) do if t:IsShown() then ovs = ovs + 1 end end
 ok(ovs >= 1, "explored map pieces drawn: " .. ovs)
-QuestPalWindow.tabs[1]._scripts.OnClick(QuestPalWindow.tabs[1])
+QuestPalWindow.tabs[2]._scripts.OnClick(QuestPalWindow.tabs[2])
 QuestPalDB.settings.cardsWindow = true; QuestPalDB.settings.cardsHover = true
 QuestPalWindow.view:SetQuest(844)
 ok(rawget(QuestPalWindow.view, "card") and QuestPalWindow.view.card:IsShown() and #QuestPalWindow.view.spots == #sp, "window shows the picture strip")
@@ -306,6 +322,27 @@ ok(QuestPalWindow.view.spotIndex == 3 and QuestPalWindow.view.card.st.spot.name 
 ROUTED = {}
 ALT = true; sb._scripts.OnClick(sb); ALT = false
 ok(#ROUTED == 1, "alt+click a place routes there")
+do
+	local v = QuestPalWindow.view
+	local other
+	for _, r in ipairs(v.rows) do if r:IsShown() and r.questID and r.questID ~= 844 then other = r break end end
+	if other then
+		local oid = other.questID
+		other._scripts.OnMouseUp(other)
+		ok(v.questID == oid and QuestPalWindow.picked == oid, "clicking a quest in the chain shows that quest")
+		v:SetQuest(844)
+	else out("no other chain row for 844") end
+end
+CTRL = false; IsControlKeyDown = function() return CTRL end
+NOTES = {}; ROUTED = {}
+ALT = true; CTRL = true; sb._scripts.OnClick(sb); ALT = false; CTRL = false
+local nkey, nval = next(NOTES)
+ok(#ROUTED == 0 and nval and nval.map and nval.map.x == sp[3].x / 100 and nval.group == "Quests" and nval.text:find(sp[3].name, 1, true), "ctrl+alt+click a place adds it to NotePal: " .. tostring(nval and nval.text))
+NOTES = {}
+ok(ns.Cards.ToNotePal(844) and NOTES["q:844"] and NOTES["q:844"].text:find("^Accept ") and NOTES["q:844"].map and not NOTES["q:844"].questID, "quest not in log: accept task at the quest giver")
+local oldNP = NotePalAPI; NotePalAPI = nil
+ok(not ns.Cards.ToNotePal(844), "no NotePal: nothing added, no error")
+NotePalAPI = oldNP
 QuestPalDB.settings.cardsWindow = false
 QuestPalWindow.view:Refresh()
 ok(not QuestPalWindow.view.card:IsShown(), "picture setting off hides it")
@@ -318,6 +355,7 @@ ok(BINDS.L == "CLICK QuestPalToggleButton:LeftButton", "L opens QuestPal")
 local shown = QuestPalWindow:IsShown()
 QuestPalToggleButton._scripts.OnClick(QuestPalToggleButton)
 ok(QuestPalWindow:IsShown() ~= shown, "the key toggles the window")
+if QuestPalWindow:IsShown() then ok(QuestPalWindow.tab == "log", "the key opens the Quest log tab") end
 INCOMBAT = true
 QuestPalDB.settings.questKey = false
 ns.Keys.Apply()
@@ -370,6 +408,130 @@ local writs = 0
 for _, z in pairs(ns.Guide.Scan().zones or {}) do for _, id in ipairs(z.all or {}) do if C.Get(id).order then writs = writs + 1 end end end
 local zc = 0 for _ in pairs(ns.Guide.Scan().zones) do zc = zc + 1 end
 ok(zc > 0 and writs == 0, "no crafting orders in What's next / Progress")
+-- shift+click links the quest in chat
+local LINKED
+IsModifiedClick = function(k) return k == "CHATLINK" end
+ChatEdit_InsertLink = function(l) LINKED = l end
+local lr
+QuestPalWindow.tabs[2]._scripts.OnClick(QuestPalWindow.tabs[2])
+for _, bt in ipairs(QuestPalWindow.buttons) do if bt:IsShown() and rawget(bt, "id") and not rawget(bt, "entry").item then lr = bt break end end
+lr._scripts.OnClick(lr)
+ok(LINKED and LINKED:find("|Hquest:" .. lr.id), "shift+click links the quest in chat: " .. tostring(LINKED))
+IsModifiedClick = nil
+-- combat: nothing touches the game's quest log or map until it ends
+INCOMBAT = true
+local pinsBefore = #PINS
+ns.Guide.PinAt(1413, 50, 50, "test")
+ok(#PINS == pinsBefore, "no map pin in combat")
+INCOMBAT = false
+Fire("PLAYER_REGEN_ENABLED")
+ok(#PINS == pinsBefore + 1, "map pin goes on after combat")
+-- chat links open QuestPal on the quest
+ok(ns.U.QuestLink(844, "X"):find("|Haddon:QuestPal:q:844|h%[X%]|h"), "quest link format")
+if QuestPalWindow:IsShown() then QuestPalWindow:Hide() end
+ok(ns.U.OnLink("addon:QuestPal:q:844"), "link handled")
+ok(QuestPalWindow:IsShown() and QuestPalWindow.view.questID == 844, "link opens QuestPal on the quest")
+ns.U.OnLink("addon:QuestPal:t:dungeons")
+ok(QuestPalWindow.tab == "dungeons", "tab link opens that tab")
+ok(not ns.U.OnLink("item:1234"), "other links ignored")
+-- Show on map for a log quest pins the right spot (x, y 0-100, not 0-1)
+do
+	local oldInLog3 = C.InLog; C.InLog = function(id) return id == 844 end
+	local vw = QuestPalWindow.view
+	vw:SetQuest(844)
+	local n = #PINS
+	vw.pin._scripts.OnClick(vw.pin)
+	local p = PINS[#PINS]
+	local sp1 = ns.Cards.Spots(844)[1]
+	ok(#PINS == n + 1 and p and math.abs(p.x * 100 - sp1.x) < 0.5, "Show on map pins at the right spot: " .. tostring(p and p.x))
+	C.InLog = oldInLog3
+end
+ok(ns.Chain.LogCountText():find("%d+/40"), "log count shown: " .. ns.Chain.LogCountText())
+-- the game's own quest marker comes first for a log quest in progress
+do
+	local oldInLog4 = C.InLog; C.InLog = function(id) return id == 844 end
+	C_QuestLog.GetQuestsOnMap = function(m) return m == 1413 and { { questID = 844, x = 0.5, y = 0.3 } } or {} end
+	C_Map.GetMapInfo = C_Map.GetMapInfo or function(m) return { name = "The Barrens", mapID = m } end
+	local sp4 = ns.Cards.Spots(844)
+	ok(sp4[1].role == "area" and math.abs(sp4[1].x - 50) < 0.1, "game marker first for a log quest")
+	C_QuestLog.GetQuestsOnMap = nil
+	C.InLog = oldInLog4
+end
+-- search results mark quests in your log
+do
+	local oldInLog5 = C.InLog; C.InLog = function(id) return id == 845 end
+	QuestPalWindow.tabs[1]._scripts.OnClick(QuestPalWindow.tabs[1])
+	QuestPalWindow.search:SetText("zhevra"); QuestPalWindow.search._scripts.OnTextChanged(QuestPalWindow.search)
+	ok(QuestPalWindow.buttons[1].label:GetText():find("BookIcon"), "search result in your log has the book icon")
+	QuestPalWindow.search:SetText(""); QuestPalWindow.search._scripts.OnTextChanged(QuestPalWindow.search)
+	C.InLog = oldInLog5
+end
+-- enemy tooltips: quests a mob counts for
+do
+	local T = ns.MobTips
+	ok(T.NpcID("Creature-0-1-2-3-3256-0000AB") == 3256, "npc id from guid")
+	ok(T.NpcID("Player-1-0ABC") == nil, "players have no npc id")
+	-- 865 Raptor Horns in log, 2/5 horns; 869 not available? whatever Status says
+	local oldGet = C_QuestLog.GetLogIndexForQuestID
+	C_QuestLog.GetLogIndexForQuestID = function(id) return id == 865 and 3 or nil end
+	C_QuestLog.GetQuestObjectives = function(id)
+		if id == 865 then return { { text = "Intact Raptor Horn: 2/5", type = "item", finished = false, numFulfilled = 2, numRequired = 5 } } end
+		return {}
+	end
+	ns.db.settings.showGrey = true; ns.db.settings.enemyTips = true -- earlier tests click every menu row
+	local lines = T.Lines(3256, "Sunscale Scytheclaw", {})
+	local got = {} for _, l in ipairs(lines) do got[#got + 1] = l[1] .. "=" .. l[2] end
+	out("mob 3256 lines: " .. table.concat(got, " | "))
+	ok(lines[1] and lines[1][1] == "Raptor Horns" and lines[1][2] == "2/5", "log quest with progress")
+	DropPalAPI = { DroppedBy = function(item) return item == 5055 and { { npc = 3256, pct = 42.4 } } or {} end }
+	lines = T.Lines(3256, "Sunscale Scytheclaw", {})
+	ok(lines[1][2] == "2/5  42%", "drop chance from DropPal: " .. lines[1][2])
+	lines = T.Lines(3256, "Sunscale Scytheclaw", { ["Raptor Horns"] = true })
+	ok(lines[1][1] == "  Drop chance" and lines[1][2] == "42%", "game already lists the quest: only the chance")
+	DropPalAPI = nil
+	C_QuestLog.GetQuestObjectives = function(id) return id == 865 and { { text = "Intact Raptor Horn: 5/5", type = "item", finished = true, numFulfilled = 5, numRequired = 5 } } or {} end
+	lines = T.Lines(3256, "Sunscale Scytheclaw", {})
+	for _, l in ipairs(lines) do ok(l[1] ~= "Raptor Horns", "finished objective hidden") end
+	for _, l in ipairs(lines) do ok(l[2] == "not taken" or l[1]:find("not taken"), "others are quests not taken: " .. l[1]) end
+	ok(#T.Lines(999999, "Nobody", {}) == 0, "unknown mob adds nothing")
+	-- tooltip hook end to end
+	local added = {}
+	local tip = GameTooltip
+	tip.GetUnit = function() return "Sunscale Scytheclaw", "mouseover" end
+	tip.AddDoubleLine = function(_, a, b) added[#added + 1] = a end
+	UnitGUID = function() return "Creature-0-1-2-3-3256-0000AB" end
+	UnitIsPlayer = function() return false end
+	UnitName = function() return "Sunscale Scytheclaw" end
+	C_QuestLog.GetQuestObjectives = function(id) return id == 865 and { { text = "Intact Raptor Horn: 2/5", type = "item", finished = false, numFulfilled = 2, numRequired = 5 } } or {} end
+	T.OnUnit(tip)
+	ok(added[1] == "Raptor Horns", "tooltip gets the quest line")
+	-- secret unit token (Forever dungeons): nothing added, no error
+	issecretvalue = function(v) return v == "secretunit" end
+	UnitIsPlayer = function(u) if u == "secretunit" then error("secret") end return false end
+	tip.GetUnit = function() return "x", "secretunit" end
+	added = {}; T.OnUnit(tip); ok(#added == 0, "secret unit: nothing added")
+	issecretvalue = nil; UnitIsPlayer = function() return false end
+	tip.GetUnit = function() return "Sunscale Scytheclaw", "mouseover" end
+	added = {}; ns.db.settings.enemyTips = false; T.OnUnit(tip); ok(#added == 0, "setting off: nothing added")
+	ns.db.settings.enemyTips = true; ns.db.settings.showGrey = false
+	C_QuestLog.GetLogIndexForQuestID = oldGet; C_QuestLog.GetQuestObjectives = nil
+end
+-- bag items: which quests want an item
+do
+	local list = QuestPalAPI.ItemQuests(13354) -- Ectoplasmic Resonator
+	ok(list and list[1].name == "Gahrron's Withering Cauldron", "resonator quest")
+	out("resonator: " .. list[1].text .. " keep=" .. tostring(list.keep))
+	ok(list[1].status == "locked" and list[1].text:find("Return to the Bulwark"), "repeatable needs its chain first")
+	DONE[5236] = true; DONE[5227] = true
+	list = QuestPalAPI.ItemQuests(13354)
+	ok(list[1].status == "repeatable" and list.keep, "repeatable done before is still worth keeping")
+	DONE[5236] = nil; DONE[5227] = nil
+	DONE[865] = true
+	list = QuestPalAPI.ItemQuests(5055) -- Intact Raptor Horn
+	ok(list and list[1].text == "completed" and not list.keep, "completed quest: safe to destroy")
+	DONE[865] = nil
+	ok(QuestPalAPI.ItemQuests(25) == nil, "not a quest item")
+end
 local errs = 0 for _, l in ipairs(PRINTS) do if l:find("error in") then errs = errs + 1; out(l) end end
 ok(errs == 0, "no guarded errors")
 out(("%d passed, %d failed"):format(pass, fail))

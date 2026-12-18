@@ -1,4 +1,4 @@
--- MapPal dungeon extras, made by tools/maps/build_extras.py from CMaNGOS classic-db spawns + Questie database (GPL-3.0) ranks.
+-- MapPal dungeon extras, made by tools/maps/build_extras.py from CMaNGOS classic-db spawns + QuestieDB ranks.
 -- RARES[id] = { {name, x, y, z, level} }: rare spawns (they may not be up). CHESTS[id] = { {name, x, y, z, spots} }: places a chest can spawn.
 local _, ns = ...
 local DM = ns.DungeonMap
@@ -99,3 +99,92 @@ DM.CHESTS[531] = {
 DM.CHESTS[533] = {
 	{ "Four Horsemen Chest", 2516.6, -2946.8, 245.6, 1 },
 }
+
+-- Forever's own dungeons: boss spots { x, y [, page], z = ground height, note = tooltip line }. From ForeverDungeonJournal's
+-- measured map calibration (Systems/DungeonPosition.lua, world -> its map), inverted to world yards; positions only, none of its files.
+-- Approximate: its pins are hand-placed on its own maps.
+DM.BOSSGUESS = {
+	[3039] = { -- Krol'dok Stronghold
+		["Slavecrusher Grox"] = { -7551.2, -3811.0 },
+		["Twilight Commander Zarmok"] = { -7503.2, -4083.8 },
+		["Handler Ashka / War Handler Ashka"] = { -7259.7, -4465.6 },
+		["Nar'gurk"] = { -7312.7, -4020.2 },
+		["Bossman Toof"] = { -7145.1, -4457.6 },
+		["Overseer Mugg / Overlord Mugg"] = { -6870.2, -4579.2 },
+		["Kroog"] = { -7090.1, -4258.0 },
+	},
+	[3001] = { -- The Shaper's Terrace
+		["Titanosaur"] = { -5663.4, -777.7 },
+		["Cinder"] = { -5868.3, -848.3 },
+		["Vitrix"] = { -5568.7, -1322.5 },
+		["Tor'Rel"] = { -5647.6, -1494.8 },
+		["Direhorn Matriarch"] = { -5843.9, -1750.9 },
+		["Thunderhoof"] = { -5965.4, -1473.3 },
+		["Bolt"] = { -5934.8, -1215.2 },
+		["Venomridge"] = { -5864.1, -1147.7 },
+		["Snowtalon"] = { -5423.1, -808.1 },
+		["Nanaya"] = { -5832.8, -1608.1 },
+	},
+	[2970] = { -- The Drowned City
+		["Zul'Alai"] = { -13361.3, 2460.7 },
+		["Primeval Elemental"] = { -13484.2, 2604.3 },
+		["Umbra"] = { -13663.1, 2728.5 },
+		["\"Pyromancer\" Braxton"] = { -13121.9, 2816.0 },
+		["Var'Taka"] = { -13498.6, 2782.8 },
+		["Captain Dreadrise"] = { -13093.1, 2727.7 },
+		["Deathless Guardians / Deathless Marrow"] = { -13319.1, 3073.9 },
+		["Min'loth the Serpent"] = { -13322.4, 3342.2 },
+		["Gill"] = { -13291.8, 2903.0 },
+	},
+	[2974] = { -- Blackmaw Hold
+		["Impaan the Imprisoner"] = { 3378.6, 3558.7 },
+		["Moontouched Wanderer"] = { 3301.8, 3313.0 },
+		["Bonesnout the Unbroken"] = { 3360.0, 3336.1 },
+		["Withermaw"] = { 3735.2, 3384.2, note = "Approximate spot, in the caves below" },
+		["Tunnelweb Matriarch"] = { 3737.9, 3416.5, note = "Approximate spot, in the caves below" },
+		["Unbound Spirit"] = { 3267.3, 2896.7, note = "Approximate spot, in the caves below" },
+		["Elder Shaman Bloodmane"] = { 3663.5, 2870.4, note = "Approximate spot, in the caves below" },
+		["Blackmaw Behemoth"] = { 3471.8, 2940.8, note = "Approximate spot, in the caves below" },
+		["Gortek the Apprentice"] = { 3480.1, 3024.7, note = "Approximate spot, in the caves below" },
+		["Varrox Bleakhoof"] = { 3482.6, 2999.5, note = "Approximate spot, in the caves below" },
+	},
+	[2998] = { -- Excavation Site: Wetlands
+		["Saltspine"] = { -3790.5, -2090.7 },
+		["Shadetooth"] = { -3877.6, -1853.3 },
+		["Relic Guardian"] = { -4004.4, -1877.5 },
+		["Highland Horror"] = { -3819.6, -1648.9 },
+	},
+	[3065] = { -- Hall of Thanes
+		["Faldrim Anvilmar"] = { 60.6, 1.9, z = 501.5 },
+		["Infurnus / Magmatus"] = { 169.3, -197.6, z = 486 },
+		["Plunder"] = { 148.0, 1.1, z = 500 },
+		["Durgen Dirgehammer"] = { 345.5, 2.4, z = 500.5 },
+	},
+	[2999] = { -- Ruins of Lordaeron
+		["Witherfang"] = { 1694.5, 58.7, z = 62 },
+		["The Baron"] = { 1508.0, 149.2, z = 61.5 },
+		["Viktor the Vile"] = { 1498.3, 391.8, z = 62.2 },
+		["The Abandoned"] = { 1591.3, 348.5, z = 61.5 },
+		["Bjork"] = { 1793.2, 423.3, z = 62 },
+		["Rath'mael"] = { 1527.2, 306.9, z = 61.5 },
+		["Lordaeron Captain"] = { 1739.9, 266.1, z = 60.5 },
+	},
+	[2959] = { -- City of Dalaran
+		["Atrexis the Grave Knight"] = { 241.0, 296.8, note = "Approximate spot, in the sewers below" },
+		["Lyn the Ignored"] = { 215.3, 183.9, note = "Approximate spot, in the sewers below" },
+		["Mana Devourer"] = { 96.8, 356.6 },
+		["Fel Ancient"] = { 242.0, 313.4 },
+		["Unstable Sentinel"] = { 361.1, 256.2 },
+		["Arcanic Enigma"] = { 327.0, 184.7 },
+		["Arcane Anomaly"] = { 70.2, 228.6 },
+		["Shade of the Archmage"] = { 429.7, 384.1 },
+	},
+	[2994] = { -- Alcaz Island Prison
+		["Overseer Wrex"] = { -8892.1, 2883.7, 2, z = 13 },
+		["The Questioner"] = { -8764.3, 2849.6, 2, z = 13 },
+		["Tidemistress Ca'zass"] = { -8800.7, 2965.6, 1, z = 17.2 },
+		["Katerina the Cleaner"] = { -8808.0, 2966.0, 2, z = 5.8 },
+		["Blazeroar"] = { -8895.5, 2964.7, 2, z = 5.8 },
+	},
+}
+

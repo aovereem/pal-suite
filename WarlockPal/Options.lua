@@ -6,11 +6,6 @@ local M = ns:NewModule("Options")
 local Shell = ns.Shell
 local ui = Shell.ui
 
-local PROFILE_ORDER = { "auto", "affliction", "demonology", "destruction", "leveling", "pvp" }
-local PROFILE_TEXT = {
-	auto = "Auto (from talents)", affliction = "Affliction", demonology = "Demonology",
-	destruction = "Destruction", leveling = "Leveling", pvp = "PvP",
-}
 
 local TOP = -60   -- first row under the page title and description
 
@@ -25,11 +20,6 @@ Shell:AddPage({
 	desc = "Settings shared by all WarlockPal tools. Pick a tool on the left to change its own settings.",
 	build = function(f)
 		local x, y = 8, TOP
-		ui.Check(f, "Minimap button", x, y, function() return not ns.db.minimapHide end, function(v)
-			ns.db.minimapHide = not v
-			Shell:ApplyMinimap()
-		end, "The WarlockPal button on the edge of the minimap. Drag it to move it.")
-		y = y - 26
 		ui.Check(f, "Alert sounds", x, y, function() return ns.db.sound end, function(v)
 			ns.db.sound = v
 		end, "Play a sound with the big center-screen alerts.")
@@ -56,6 +46,13 @@ Shell:AddPage({
 				y = y - 18
 			end
 		end
+		y = y - 10
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		ui.Check(adv, "Minimap button", x, y, function() return not ns.db.minimapHide end, function(v)
+			ns.db.minimapHide = not v
+			Shell:ApplyMinimap()
+		end, "The WarlockPal button on the edge of the minimap. Drag it to move it.")
 	end,
 })
 
@@ -82,10 +79,6 @@ Shell:AddPage({
 			ns.db.show.cc = v
 			ns.CCT:ApplyVisibility()
 		end, "A bar for each Fear, Banish, Seduction, Enslave, Death Coil and Howl you have running.", true)
-		line("Lock the bar in place", function() return ns.db.locked end, function(v)
-			ns.db.locked = v
-			ns.CCT:ApplyLock()
-		end, "Unlocked, you can drag the bar around.")
 		line("Put a raid icon on what I CC", function() return ns.db.mark end, function(v)
 			ns.db.mark = v
 			ns.CCT:OnSpellsChanged()
@@ -117,6 +110,10 @@ Shell:AddPage({
 		end)
 		y = y - 34
 
+		local page = f
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		f = adv -- size, sample and position are under the fold
 		local sizeLabel = ui.Label(f, "")
 		sizeLabel:SetPoint("TOPLEFT", x + 4, y - 4)
 		ui.OnRefresh(function()
@@ -142,80 +139,10 @@ Shell:AddPage({
 		end)
 		reset:SetPoint("LEFT", test, "RIGHT", 6, 0)
 		y = y - 36
+		f = page
 
 		ui.Note(f, "Casts on the mob under your mouse, else your focus, else your target. To set a focus, right-click a portrait > Set Focus.\n\n"
 			.. "Keybinds: Esc > Options > Keybindings > AddOns > WarlockPal.", x, y, 440)
-	end,
-})
-
----------------------------------------------------------------------------
--- Item scores
----------------------------------------------------------------------------
-
-Shell:AddPage({
-	key = "gear", label = "Item scores", tool = true, order = 10,
-	short = "gear scores on item tooltips",
-	desc = "A score on every item tooltip from warlock stat weights for your spec, and how it compares to what you have on.",
-	build = function(f)
-		local x, y = 8, TOP
-		ui.Check(f, "Show scores on item tooltips", x, y,
-			function() return ns.db.tooltip end, function(v) ns.db.tooltip = v end)
-		ui.Check(f, "Leveling adjustments", x + 230, y,
-			function() return ns.db.levelingAdjust ~= false end,
-			function(v) ns.db.levelingAdjust = v; ns.Weights:Changed() end,
-			"Below max level: wand DPS, Stamina and Spirit count for more, hit for less.")
-		y = y - 32
-
-		ui.Label(f, "Spec", "GameFontNormal"):SetPoint("TOPLEFT", x + 4, y)
-		y = y - 18
-		for i, p in ipairs(PROFILE_ORDER) do
-			local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
-			ui.Check(f, PROFILE_TEXT[p], x + col * 155, y - row * 24,
-				function() return ns.db.profile == p end,
-				function() ns.db.profile = p; ns.Weights:Changed() end)
-		end
-		y = y - 2 * 24 - 10
-
-		local using = ui.Label(f, "", "GameFontNormal")
-		using:SetPoint("TOPLEFT", x + 4, y)
-		ui.OnRefresh(function() using:SetText("Weights for " .. ns.Weights:ProfileLabel()) end)
-		y = y - 16
-		ui.Note(f, "Worth of each stat vs 1 spell power. Type a number and press Enter. Green = your own number.", x + 4, y, 440)
-		y = y - 22
-
-		local perCol = math.ceil(#ns.STATS / 3)
-		for i, s in ipairs(ns.STATS) do
-			local col, row = math.floor((i - 1) / perCol), (i - 1) % perCol
-			local cx, cy = x + 4 + col * 155, y - row * 24
-			local name = ui.Label(f, s.label, "GameFontHighlightSmall")
-			name:SetPoint("TOPLEFT", cx, cy - 4)
-			local box = ui.NumberBox(f, 38, function() return ns.Weights:Weight(s.key) end, function(v)
-				local p = ns.Weights:Profile()
-				ns.db.weights[p] = ns.db.weights[p] or {}
-				ns.db.weights[p][s.key] = v
-				ns.Weights:Changed()
-			end)
-			box:SetPoint("TOPLEFT", cx + 92, cy)
-			ui.OnRefresh(function()
-				local over = ns.db.weights[ns.Weights:Profile()]
-				local mine = over and over[s.key] ~= nil
-				name:SetTextColor(mine and 0.3 or 1, 1, mine and 0.3 or 1)
-			end)
-		end
-		y = y - perCol * 24 - 10
-
-		ui.Label(f, "Hit cap %", "GameFontHighlightSmall"):SetPoint("TOPLEFT", x + 4, y - 4)
-		local cap = ui.NumberBox(f, 38, function() return ns.db.hitCap end, function(v)
-			ns.db.hitCap = math.max(0, v)
-			ns.Weights:Changed()
-		end)
-		cap:SetPoint("TOPLEFT", x + 70, y)
-		ui.Note(f, "hit from gear past this is worth 0", x + 116, y - 4, 200)
-		local resetW = ui.Button(f, "Reset weights", 110, function()
-			ns.db.weights[ns.Weights:Profile()] = nil
-			ns.Weights:Changed()
-		end)
-		resetW:SetPoint("TOPLEFT", x + 330, y + 2)
 	end,
 })
 
@@ -236,7 +163,7 @@ Shell:Configure({
 	name = "WarlockPal",
 	color = { 0.58, 0.51, 0.79 },
 	icon = "Interface\\Icons\\Spell_Shadow_Possession",
-	guideNotes = "Warlock tools in one place, each one switchable: DoT and crowd control trackers, Soul Shards, pet bar, summon dial, best-in-slot gear picks and more.",
+	guideNotes = "Warlock tools in one place, each one switchable: DoT and crowd control trackers, Soul Shards, pet bar, summon dial and more. Gear, the character sheet and leveling help live in ClassPal.",
 	guideHowTo = "Minimap button: left-click for your tools and their settings, right-click to lock or unlock its frames.",
 	minimapTip = function(tip)
 		tip:AddLine(("|cffffffffRight-click:|r %s the WarlockPal frames (now %s)."):format(ns.db.locked and "unlock" or "lock",

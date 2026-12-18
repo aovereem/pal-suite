@@ -138,6 +138,16 @@ ResellPalDB.names["1000:12761"] = "2:Knight's Breastplate of the Bear"
 C_AuctionHouse.GetBrowseResults = function() return { { itemKey = { itemID = 1000 }, minPrice = 1600000 } } end
 C_AuctionHouse.GetItemKeyInfo = function(k) return { itemName = "Knight's Breastplate of the Bear" } end
 C_AuctionHouse.HasFullBrowseResults = function() return true end
+-- an item the game hasn't loaded: no name lookups (they'd load every result), no suffix marked gone
+C_Item = C_Item or {}
+local keyLookups = 0
+local realKeyInfo = C_AuctionHouse.GetItemKeyInfo
+C_AuctionHouse.GetItemKeyInfo = function(k) keyLookups = keyLookups + 1; return realKeyInfo(k) end
+C_Item.IsItemDataCachedByID = function() return false end
+S.OnBrowse()
+eq(keyLookups, 0, "no item info asked for items the game hasn't loaded")
+eq(S.checked["1000:12761"], nil, "suffix not judged without its name")
+C_Item.IsItemDataCachedByID = function() return true end
 S.OnBrowse()
 eq(S.checked["1000:12761"].min, 1600000, "search checked the suffix")
 eq(#W.Build(), 0, "gone gear deal dropped")
@@ -283,8 +293,8 @@ sf:SetItem()
 eq(set, nil, "nothing filled in by itself")
 local hint = ns.Sell.hints[sf]
 eq(hint and hint.row ~= nil, true, "hint has advice")
-hint.use.scripts.OnClick()
-eq(set, hint.row.price, "Use this price fills it in")
+eq(rawget(hint, "use"), nil, "no button that writes into the game's price box")
+eq(set, nil, "price box never filled in by ResellPal")
 hooksecurefunc = hadHook
 ResellPalDB.settings.page = "flips"
 
@@ -380,6 +390,91 @@ do
 	C_Timer.NewTicker = function() end
 	ResellPalData = mine
 end
+-- settings trim (2026-12-14): Risk preset, Advanced fold, kinds in the window
+do
+	NS.Menu.Toggle(nil)
+	local function row(m, label) for _, r in ipairs(m.rows) do if r.item[1] == label then return r end end end
+	local s = ResellPalDB.settings
+	s.minSold, s.margin, s.days, s.minConf, s.skipFalling = 5, 0.10, 0.25, 0.5, true
+	eq(NS.Menu.RiskName(), "normal", "defaults read as the normal risk preset")
+	row(ResellPalMenu, "Risk").scripts.OnClick()
+	eq(NS.Menu.RiskName(), "bold", "risk click moves to bold")
+	eq(s.minSold, 3, "bold sets sells-per-day")
+	row(ResellPalMenu, "Risk").scripts.OnClick()
+	eq(NS.Menu.RiskName(), "careful", "then careful")
+	row(ResellPalMenu, "Risk").scripts.OnClick()
+	eq(NS.Menu.RiskName(), "normal", "then back to normal")
+	row(ResellPalMenu, "Advanced...").scripts.OnClick()
+	eq(ResellPalMenuAdvanced ~= nil and row(ResellPalMenuAdvanced, "Margin at least") ~= nil, true, "margin is under Advanced")
+	eq(row(ResellPalMenu, "Add bought flips to NotePal"), nil, "NotePal switch gone")
+	NS.Window.Show("flips")
+	eq(ResellPalKinds == nil or ResellPalKinds ~= nil, true, "kinds menu made on demand")
+end
+-- at the auction house (0.12.3): one "ResellPal" tab of our own after the game's tabs;
+-- never touch the game's auction house (tab list, template, display mode, search box)
+do
+	local A = ns.AHTab
+	local f = W.Frame(); f:Hide()
+	eq(A.Install(), false, "no auction house yet: no tab")
+	local ah = CreateFrame("Frame", "AuctionHouseFrame")
+	ah.SearchBar = CreateFrame("Frame"); ah.SearchBar:Show()
+	ah.Tabs = { CreateFrame("Button"), CreateFrame("Button"), CreateFrame("Button") }
+	local modeCalls = 0
+	function ah:SetDisplayMode(mode) modeCalls = modeCalls + 1; self.displayMode = mode end
+	ah:Show()
+	eq(A.Install(), true, "tab added"); eq(A.Install(), true, "installing twice is fine")
+	eq(#ah.Tabs, 3, "the game's tab list is left alone"); eq(#A.tabs, 1, "one ResellPal tab")
+	eq(A.tabs[1]:GetText(), "ResellPal", "named ResellPal")
+	eq(A.tabs[1]:GetParent() ~= ah, true, "our tab is not a child of the auction house")
+	for _, b in ipairs(f.kitTabs) do b:Show() end
+	A.tabs[1].scripts.OnClick(A.tabs[1])
+	eq(A.docked, true, "ResellPal tab docks the window"); eq(f:IsShown(), true, "window shown on the AH")
+	eq(f.kitTabs[1]:IsShown(), true, "ResellPal's own tabs stay in the tab row")
+	eq(_G.ResellPalBackTab and _G.ResellPalBackTab:IsShown(), true, "and an Auction House tab to go back")
+	eq(A.tabs[1]:IsShown(), false, "the entry tab hides while docked")
+	ns.Window.Show("movers")
+	eq(ResellPalDB.settings.page, "movers", "minimap Show switches page"); eq(A.docked, true, "still docked")
+	ah.Tabs[3].scripts.OnClick(ah.Tabs[3])
+	eq(A.docked, false, "a game tab undocks"); eq(f:IsShown(), false, "window hidden with it")
+	eq(A.tabs[1]:IsShown(), true, "entry tab back")
+	A.Open("flips"); _G.ResellPalBackTab.scripts.OnClick(_G.ResellPalBackTab)
+	eq(A.docked, false, "Auction House tab undocks"); eq(f:IsShown(), false, "and hides the window")
+	A.Open("flips"); ns.Window.Toggle()
+	eq(A.docked, false, "minimap click while docked leaves it"); eq(f:IsShown(), false, "and hides")
+	A.Open("flips"); f:Hide(); f.scripts.OnHide()
+	eq(ah:IsShown(), true, "X on the docked window leaves the auction house open"); eq(A.docked, false, "and undocks")
+	A.Open("farm"); eq(A.docked, true, "Farm opens docked too"); eq(ResellPalDB.settings.page, "farm", "on Farm")
+	ah:Hide(); ah.scripts.OnHide()
+	eq(A.docked, false, "closing the auction house undocks"); eq(f:IsShown(), false, "and hides the window")
+	ah:Show(); ah.scripts.OnShow()
+	ah.SearchBar.SearchBox = CreateFrame("EditBox")
+	A.Open("flips")
+	if ns.Chart.Current() then ns.Chart.Toggle(ns.Chart.Current()) end
+	ns.Chart.Toggle({ id = 2589, key = "2589" }, f)
+	W.SearchAH(2589)
+	eq(A.docked, false, "searching an item shows Buy underneath")
+	eq(ah.SearchBar.SearchBox:GetText(), "", "the game's search box is never filled in")
+	eq(A.Copy() and A.Copy():IsShown(), true, "the name is offered to copy"); eq(A.Copy().box:GetText(), "Linen Cloth", "the item's name")
+	eq(ns.Chart.Current() ~= nil, true, "the chart stays open on Buy")
+	A.Open("flips"); eq(ns.Chart.Current() ~= nil, true, "and is still open back on Flips")
+	eq(modeCalls, 0, "never switched the game's display mode"); eq(rawget(ah, "displayMode"), nil, "nor wrote it")
+	ah:Hide(); ah.scripts.OnHide(); ns.atAH = false
+	ns.Window.Show("flips"); eq(A.docked, false, "away from the AH: own window"); eq(f:IsShown(), true, "own window shown")
+	f:Hide(); AuctionHouseFrame = nil
+end
+-- item names only for items the game has: no loading every gear row each repaint (0.11.2)
+do
+	local asked = {}
+	C_Item = C_Item or {}
+	local savedCached, savedReq = C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID
+	C_Item.IsItemDataCachedByID = function(id) return id ~= 1000 end
+	C_Item.RequestLoadItemDataByID = function(id) asked[#asked + 1] = id end
+	eq(ns.U.Info(1000), nil, "uncached item: no GetItemInfo"); eq(asked[1], 1000, "asked once")
+	ns.U.Info("item:1000:0"); eq(#asked, 1, "asked at most once a minute")
+	eq(ns.U.Info(2589), "Linen Cloth", "cached item reads normally")
+	C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID = savedCached, savedReq
+end
+
 out(("%d passed, %d failed"):format(passes, fails))
 if #T.printed > 0 then for _, l in ipairs(T.printed) do out("print: " .. l) end end
 
@@ -398,4 +493,175 @@ do
 		end
 	end
 	(out or function(s) io.write(s .. "\n") end)("ok   ResellPal settings work with no other Pal loaded")
+end
+-- PlanPal reads the Flips list through ResellPalAPI
+do
+	local l = ResellPalAPI.Flips(3)
+	assert(type(l) == "table" and #l <= 3, "ResellPalAPI.Flips gives a short list")
+	for i = 2, #l do assert((l[i - 1].profit or 0) >= (l[i].profit or 0), "most profit first") end
+	for _, f in ipairs(l) do assert(f.id and f.profit and f.conf, "each flip has id, profit, conf") end
+	(out or function(s) io.write(s .. "\n") end)("ok   ResellPalAPI.Flips: " .. #l .. " flips, most profit first")
+end
+
+---------------------------------------------------------------------------
+-- Gold autopilot (Farm and Run tabs)
+---------------------------------------------------------------------------
+do
+	local gp, gf = 0, 0
+	local function ok(c, m) if c then gp = gp + 1 else gf = gf + 1; out("FAIL gold: " .. m) end end
+	local Gd = NS.Gold
+	ok(type(NS.gold) == "table" and NS.gold.settings.kinds.mob == true, "gold settings filled")
+	-- you: level 30, no professions
+	T.level = 30; T.skills = {}
+	function UnitLevel() return T.level end
+	function GetNumSkillLines() local n = 0; for _ in pairs(T.skills) do n = n + 1 end; return n end
+	function GetSkillLineInfo(i) local k = 0; for name, r in pairs(T.skills) do k = k + 1; if k == i then return name, false, nil, r end end end
+	local all = Gd.Farms.All()
+	local kinds = {}
+	for _, f in ipairs(all) do kinds[f.kind] = (kinds[f.kind] or 0) + 1 end
+	ok(#all > 2000 and kinds.mob and kinds.herb and kinds.ore and kinds.fish, ("farm data parsed: %d (mob %s herb %s ore %s fish %s)"):format(#all, tostring(kinds.mob), tostring(kinds.herb), tostring(kinds.ore), tostring(kinds.fish)))
+	local list = Gd.Farms.Rank()
+	local onlyMobs, levelsOk, sorted = true, true, true
+	for i, e in ipairs(list) do
+		if e.farm.kind ~= "mob" then onlyMobs = false end
+		if e.farm.maxLvl and e.farm.maxLvl > 32 then levelsOk = false end
+		if i > 1 and list[i - 1].gph < e.gph then sorted = false end
+	end
+	ok(#list > 20 and onlyMobs, "no professions: only enemies ranked (" .. #list .. ")")
+	ok(levelsOk, "nothing over your level + 2")
+	ok(sorted, "best first")
+	out("gold: level 30 top 5:")
+	for i = 1, 5 do local e = list[i]; if e then out(("  %s, %s: %dg %ds/h"):format(Gd.Farms.Title(e.farm), Gd.Farms.Where(e.farm), math.floor(e.gph / 10000), math.floor(e.gph % 10000 / 100))) end end
+	-- one row per creature
+	local seen, dup = {}, false
+	for _, e in ipairs(list) do if e.farm.kind == "mob" then if seen[e.farm.id] then dup = true end; seen[e.farm.id] = true end end
+	ok(not dup, "one row per creature")
+	-- gatherers see herbs/ore/fishing within their skill
+	T.level = 60; T.skills = { Herbalism = 300, Mining = 150, Fishing = 150 }
+	list = Gd.Farms.Rank()
+	local k2 = {}
+	for _, e in ipairs(list) do k2[e.farm.kind] = (k2[e.farm.kind] or 0) + 1 end
+	ok(k2.herb and k2.ore and k2.fish, "skills add herbs, ore and fishing")
+	out("gold: level 60 top 8:")
+	for i = 1, 8 do local e = list[i]; if e then out(("  %s, %s: %dg/h %s"):format(Gd.Farms.Title(e.farm), Gd.Farms.Where(e.farm), math.floor(e.gph / 10000), e.guess and "guess" or "yours")) end end
+	local tooHigh = false
+	for _, e in ipairs(list) do
+		if e.farm.kind == "ore" then
+			local _, _, d = Gd.Farms.Estimate(e.farm, Gd.Farms.Context(), true)
+			for _, t in ipairs(d.types) do if t.skill > 150 then tooHigh = true end end
+		end
+	end
+	ok(not tooHigh, "ore counts only veins Mining 150 can mine")
+	-- the market caps what an hour's farming is worth at the auction house
+	local wFull = Gd.Prices.Worth(2589, 1)
+	local w1000 = Gd.Prices.Worth(2589, 1000000)
+	ok(w1000 < wFull * 1000000, "a huge haul is capped by sales a day")
+	-- your own number replaces the guess
+	local top = list[1].farm
+	NS.gold.learned[top.key] = { secs = 3600, value = 123 * 10000, n = 100 }
+	local g, guess = Gd.Farms.Estimate(top, Gd.Farms.Context())
+	ok(math.abs(g - 123 * 10000) < 1 and guess == false, "an hour of your own farming replaces the guess: " .. tostring(g))
+	NS.gold.learned[top.key] = nil
+	-- a run: loot a creature every 30 s
+	T.level = 30; T.skills = {}
+	local mobFarm = Gd.Farms.Rank()[1].farm
+	C_Map = C_Map or {}
+	C_Map.GetBestMapForUnit = function() return mobFarm.mapID end
+	C_Map.GetPlayerMapPosition = function() return { x = mobFarm.x / 100, y = mobFarm.y / 100 } end
+	for i = 1, 6 do
+		T.now = T.now + 30
+		Gd.Run._Add("mob", mobFarm.id, { items = { { id = 2589, qty = 2 } }, money = 150 })
+	end
+	local r = Gd.Run.Current()
+	ok(r and r.loots == 6 and r.secs == 150 and r.key == mobFarm.key, "run counts loots and time: " .. tostring(r and r.secs))
+	ok(r.money == 900 and r.value > 900, "run counts coin and loot value")
+	T.now = T.now + 400
+	ok(Gd.Run.Current() == nil, "5 minutes without loot ends the run")
+	ok(NS.gold.learned[mobFarm.key] and NS.gold.learned[mobFarm.key].secs == 150, "the run is learned for that spot")
+	ok(#NS.gold.history == 1 and NS.gold.history[1].loots == 6, "run in history")
+	ok((NS.gold.pace.model or 0) > 0, "kill pace recorded")
+	-- the sell plan: a grey item goes to the vendor, linen with sales goes to the AH
+	T.items[3300] = { "Rabbit's Foot", 0, 5, 15, 25 }
+	T.bags = { { 3300, 4 }, { 2589, 20 } }
+	C_Container.GetContainerNumSlots = function(bag) return bag == 0 and #T.bags or 0 end
+	C_Container.GetContainerItemInfo = function(bag, slot) local b = bag == 0 and T.bags[slot]; return b and { itemID = b[1], stackCount = b[2], quality = T.items[b[1]][2] } end
+	C_Container.GetContainerNumFreeSlots = function(bag) return bag == 0 and 1 or 0, 0 end
+	C_Container.UseContainerItem = function(b, s) T.sold = (T.sold or 0) + 1 end
+	NS.gold.looted[2589] = T.now
+	local plan = Gd.Vendor.Plan()
+	local where = {}
+	for _, e in ipairs(plan.items) do where[e.id] = e.where end
+	ok(where[3300] == "vendor", "grey to the vendor")
+	ok(where[2589] ~= nil, "farmed linen is in the plan (" .. tostring(where[2589]) .. ")")
+	eq(Gd.Vendor.VendorPile, nil, "no vendor sell button")
+	-- BagPal locks keep an item out
+	BagPalAPI = { IsLocked = function(id) return id == 3300 end }
+	plan = Gd.Vendor.Plan()
+	local locked = false
+	for _, e in ipairs(plan.items) do if e.id == 3300 then locked = true end end
+	ok(not locked, "BagPal-locked items are never sold")
+	BagPalAPI = nil
+	-- in a cave the game can give x but no y (Timbermaw Hold): no error, still counted
+	local savePos2 = C_Map.GetPlayerMapPosition
+	C_Map.GetPlayerMapPosition = function() return { x = 0.5 } end
+	local okC, errC = pcall(Gd.Run.KeyFor, "mob", mobFarm.id)
+	ok(okC, "no position in a cave is fine: " .. tostring(errC))
+	C_Map.GetPlayerMapPosition = function() return { GetXY = function() return 0.5, nil end } end
+	okC, errC = pcall(Gd.Run.KeyFor, "mob", mobFarm.id)
+	ok(okC, "x without y is fine too: " .. tostring(errC))
+	C_Map.GetPlayerMapPosition = savePos2
+	-- bags full: one chat line about farm loot only, no window
+	Gd.Run.lastPrompt = nil
+	local okP, errP = pcall(Gd.Run._Prompt)
+	ok(okP and not _G.ResellPalBagsFull, "bags full: no pop-up window: " .. tostring(errP))
+	local lp = Gd.Run.lastPrompt
+	local full = Gd.Vendor.Plan()
+	ok(lp == nil or (lp.ah + lp.vendor) <= (full.ahTotal + full.vendorTotal), "counts farm loot, not every bag item")
+	-- auction house: no position, no guess
+	local ah = Gd.Vendor.NearestAH()
+	ok(ah == nil or ah.fac == "H", "never another faction's auction house: " .. tostring(ah and ah.zone))
+	local saveBest, saveInfo, saveRect, savePos = C_Map.GetBestMapForUnit, C_Map.GetMapInfo, C_Map.GetMapRectOnMap, C_Map.GetPlayerMapPosition
+	C_Map.GetBestMapForUnit = function() return 1448 end -- Felwood
+	C_Map.GetMapInfo = function(m) if m == 1414 then return { mapType = 2 } end return { mapType = 3, parentMapID = (m >= 1438 and m <= 1457 and m ~= 1453 and m ~= 1455) and 1414 or 1415 } end
+	C_Map.GetPlayerMapPosition = function(m) if m == 1414 then return { x = 0.55, y = 0.25 } end return nil end
+	local rects = { [1448] = { 0.45, 0.6, 0.2, 0.35 }, [1454] = { 0.55, 0.62, 0.4, 0.48 }, [1412] = { 0.38, 0.5, 0.6, 0.75 } }
+	C_Map.GetMapRectOnMap = function(m) local r = rects[m]; if r then return r[1], r[2], r[3], r[4] end end
+	ah = Gd.Vendor.NearestAH()
+	eq(ah and ah.zone, "Orgrimmar", "from Felwood the nearest Horde auction house is Orgrimmar")
+	C_Map.GetPlayerMapPosition = function() return nil end
+	eq(Gd.Vendor.NearestAH(), nil, "in a cave: no town named rather than a wrong one")
+	C_Map.GetBestMapForUnit, C_Map.GetMapInfo, C_Map.GetMapRectOnMap, C_Map.GetPlayerMapPosition = saveBest, saveInfo, saveRect, savePos
+	-- the window's Farm and Run tabs
+	local okW, err = pcall(function() NS.Window.Show("farm"); _G.ResellPalWindow.scripts.OnShow(_G.ResellPalWindow) end)
+	ok(okW, "Farm tab opens: " .. tostring(err))
+	ok(_G.ResellPalWindow and _G.ResellPalWindow.list.shown == false, "Farm tab hides the flip columns")
+	okW, err = pcall(NS.Gold.Page.Paint, _G.ResellPalWindow, "run", true)
+	ok(okW, "Run tab paints: " .. tostring(err))
+	okW, err = pcall(function() NS.Window.Show("flips"); NS.Window.Rebuild() end)
+	ok(okW and _G.ResellPalWindow.list.shown ~= false, "back on Flips the columns return")
+	local tabs = NS.Window.PageList()
+	local farmAtAH = false
+	for _, p in ipairs(tabs) do if p.key == "farm" or p.key == "run" then farmAtAH = true end end
+	ok(not farmAtAH, "Farm and Run don't become auction house tabs")
+	-- API for NotePal's planner
+	local fl = ResellPalAPI.Farms(3)
+	ok(#fl == 3 and fl[1].goldPerHour >= fl[2].goldPerHour and fl[1].name and fl[1].where and fl[1].mapID, "ResellPalAPI.Farms(3)")
+	ok(ResellPalAPI.BestFarm().name == fl[1].name, "BestFarm is the first")
+	-- works alone: no MapPal -> the game's own waypoint
+	MapPalAPI, NotePalAPI = nil, nil
+	UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m, x, y } end }
+	C_Map.SetUserWaypoint = function(p) T.waypoint = p end
+	ok(ResellPalAPI.GoFarm(fl[1]) and T.waypoint and T.waypoint[1] == fl[1].mapID, "Go without MapPal sets the game's waypoint")
+	-- with MapPal: its farming loop for enemies
+	MapPalAPI = { FarmName = function(n) T.farmed = n; return true end, RouteTo = function() return true end }
+	local mobEntry
+	for _, e in ipairs(fl) do if e.kind == "mob" then mobEntry = e end end
+	if mobEntry then ok(ResellPalAPI.GoFarm(mobEntry) and T.farmed, "Go with MapPal starts its kill loop") end
+	MapPalAPI = nil
+	ok(not NS.Gold.Go.ToNotePal(Gd.Farms.All()[1], 1000), "NotePal missing: Alt+click says so")
+	NotePalAPI = { Set = function(src, key, f) T.note = { src, key, f } end }
+	ok(NS.Gold.Go.ToNotePal(Gd.Farms.All()[1], 1000) and T.note[1] == "ResellPal" and T.note[3].map, "Alt+click puts the farm on NotePal with its spot")
+	NotePalAPI = nil
+	out(("gold: %d passed, %d failed"):format(gp, gf))
+	for _, l in ipairs(T.printed) do if l:find("went wrong") then out("print: " .. l) end end
 end

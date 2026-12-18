@@ -244,6 +244,7 @@ ns.Dots:Place()
 check(ns.Dots.usingOwn and ns.Dots.placed, "falls back to its own bar when there's no target frame")
 -- every page builds
 for _, p in ipairs(ns.Shell.pages) do ns.Shell.ShowPage(p.key) end
-check(#ns.Shell.pages == 20 and ns.Shell.pages[1].key == "general" and ns.Shell.pages[20].key == "debug", "20 pages, General first, Debug last")
+check(ns.Shell.pages[1].key == "general" and ns.Shell.pages[#ns.Shell.pages].key == "debug", #ns.Shell.pages .. " pages, General first, Debug last")
+for _, p in ipairs(ns.Shell.pages) do check(p.key ~= "gear" and p.key ~= "bis" and p.key ~= "sheet", "no gear page: " .. p.key) end
 for _, l in ipairs(CHAT) do if l:find("error") then out("CHAT ERR", l); fails = fails + 1 end end
 out(fails == 0 and "ALL PASS" or (fails .. " FAILED"))

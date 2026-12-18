@@ -186,10 +186,12 @@ local function GroundNav(inst, px, py, tx, ty, key, direct)
 			local d = SegDist(px, py, line[k], line[k + 1], line[k + 2], line[k + 3])
 			if d < bestD then best, bestD = k, d end
 		end
-		if best and best > 3 then
-			-- cut a corner: join the route at that stretch
+		if best then
+			-- you're on a later stretch (cut a corner, or walked past a bend more than 12 yd
+			-- to its side): the bend at its start is behind you, so drop it and everything before
+			-- it, or the line runs back to it and trails behind you
 			nav.bx, nav.by = line[best], line[best + 1]
-			for _ = 3, best - 1 do table.remove(line, 3) end
+			for _ = 3, best + 1 do table.remove(line, 3) end
 			nav.guessFirst = false
 		end
 		line[1], line[2] = px, py
@@ -244,6 +246,12 @@ local function GroundNav(inst, px, py, tx, ty, key, direct)
 			nav = { inst = inst, line = { px, py, tx, ty }, len = direct, searching = true, key = key, ground = true, guessAll = true }
 		end
 	end
+	-- a search for this target is still running but the route was cleared meanwhile
+	-- (target set again, a loop back to the same stop): show the straight guess till it's done
+	if not (nav and nav.ground and nav.key == key) then
+		nav = { inst = inst, line = { px, py, tx, ty }, len = direct, searching = true, key = key, ground = true, guessAll = true,
+			lookedAt = GetTime and GetTime() or 0, lookX = px, lookY = py }
+	end
 	if nav then
 		nav.direct = direct; nav.inst = inst
 		-- how far you stood from the way when it was found (off the mapped ground at the start)
@@ -259,6 +267,12 @@ end
 -- takes over when it's clearly quicker, so the route doesn't flicker.
 local planned = { key = nil, t = -99, plan = nil }
 local function Sig(l) return l and (l.kind .. ":" .. math.floor(l.to.x) .. ":" .. math.floor(l.to.y)) or "" end
+-- where a plan's first step takes you now: the flight master or dock you board at, or the end of a walk
+local function LegSpot(l)
+	if not l then return nil end
+	local p = (l.kind == "fly" or l.kind == "ship") and l.from or l.to
+	if p and p.x then return p.x, p.y end
+end
 function P.FirstLeg(inst, px, py, ti, tx, ty, now)
 	if not ns.Travel then return nil end
 	local key = ti .. ":" .. math.floor(tx) .. ":" .. math.floor(ty)
@@ -269,9 +283,17 @@ function P.FirstLeg(inst, px, py, ti, tx, ty, now)
 	local old = planned.plan
 	if old and planned.key == key and planned.inst == inst and plan and Sig(plan.legs[1]) ~= Sig(old.legs[1]) then
 		local left = old.secs - (now - planned.t0)
-		if plan.secs > left * 0.85 then plan = old end
+		-- keep the old plan only while it still fits: time left on it, and you're not moving away
+		-- from where its first step goes (after a flight or a portal the old first step is far behind)
+		local fx, fy = LegSpot(old.legs[1])
+		local away = fx and planned.d0 and U.Dist(px, py, fx, fy) > planned.d0 + 150
+		if left > 0 and not away and plan.secs > left * 0.85 then plan = old end
 	end
-	if plan ~= old or planned.key ~= key or planned.inst ~= inst then planned.t0 = now end
+	if plan ~= old or planned.key ~= key or planned.inst ~= inst then
+		planned.t0 = now
+		local fx, fy = LegSpot(plan and plan.legs[1])
+		planned.d0 = fx and U.Dist(px, py, fx, fy) or nil
+	end
 	planned.key, planned.inst, planned.t, planned.plan = key, inst, now, plan
 	return plan and plan.legs[1], plan
 end
@@ -478,7 +500,7 @@ end
 
 ---------------------------------------------------------------------------
 -- MapPalAPI: lets other Pals (NotePal, QuestPal...) start a route.
---   MapPalAPI.version                         2
+--   MapPalAPI.version                         3
 --   MapPalAPI.RouteTo(mapID, x, y, name, tex) x, y as 0-1 (or 0-100) on that map; true if routed
 --   MapPalAPI.RouteToQuest(questID, name)     to the quest's spot on the map, as the game shows it
 --   (2) MapPalAPI.SoldBy(itemID)              number of vendors of your faction who sell it (0 = none known)
@@ -486,6 +508,12 @@ end
 --   (2) MapPalAPI.RouteToVendor(itemID)       head to the nearest seller (says so in chat); true if routed
 --   (2) MapPalAPI.VendorItem(name)            itemID, proper name of an item vendors sell, by name (any case)
 --   (2) MapPalAPI.VendorSearch(text, max)     { {id, name}, ... } items vendors sell whose name has those words
+--   (3) MapPalAPI.CanFarm(itemID)             true if mobs in the open world drop it (needs DropPal)
+--   (3) MapPalAPI.FarmItem(itemID, need, have) loop round the best spot to farm it (says so in chat); true if started
+--   (3) MapPalAPI.CanFarmName(text)           "mob" / "item" / nil: what a typed name ("boars", "small egg") is
+--   (3) MapPalAPI.FarmName(text, need, have)  the same for a typed name: a mob to kill or an item to farm
+--   (3) MapPalAPI.FarmHint(itemID or text, need) { name, zone, far, mins } the best spot, for tooltips
+--   (3) MapPalAPI.GatherLoop(kind)            "herb" / "ore": start the herb or ore loop round you (ResellPal's Farm tab); true if started
 ---------------------------------------------------------------------------
 local function QuestSpot(questID)
 	if not (C_QuestLog and questID) then return nil end
@@ -510,8 +538,41 @@ local function QuestSpot(questID)
 end
 
 local function Shop() return ns.db and ns.Shop end
+local function Farm() return ns.db and ns.Farm end
 MapPalAPI = {
-	version = 2,
+	version = 3,
+	GatherLoop = function(kind)
+		if not (ns.db and ns.GatherRun and (kind == "herb" or kind == "ore")) then return false end
+		return ns.GatherRun.Start(kind) and true or false
+	end,
+	CanFarm = function(itemID)
+		return Farm() and ns.Farm.CanItem(tonumber(itemID)) or false
+	end,
+	FarmItem = function(itemID, need, have)
+		if not Farm() then return false end
+		return ns.Farm.GoItem(tonumber(itemID), tonumber(need), tonumber(have)) and true or false
+	end,
+	CanFarmName = function(text)
+		if not (Farm() and type(text) == "string") then return nil end
+		return (ns.Farm.Find(text))
+	end,
+	FarmName = function(text, need, have)
+		if not (Farm() and type(text) == "string") then return false end
+		return ns.Farm.GoName(text, tonumber(need), tonumber(have)) and true or false
+	end,
+	FarmHint = function(what, need)
+		if not Farm() then return nil end
+		local F = ns.Farm
+		local src = {}
+		if tonumber(what) then
+			src = F.Droppers(tonumber(what))
+		elseif type(what) == "string" then
+			local kind, id = F.Find(what)
+			if kind == "mob" then for _, n in ipairs(F.MobsNamed(what)) do src[#src + 1] = { npc = n, w = 1 } end
+			elseif kind == "item" then src = F.Droppers(id) end
+		end
+		return F.Hint(tostring(what) .. ":" .. tostring(need), src, need)
+	end,
 	SoldBy = function(itemID)
 		if not Shop() then return 0 end
 		local seen, n = {}, 0

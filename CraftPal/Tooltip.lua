@@ -11,7 +11,12 @@ local function CostLine(tip, id)
 	if not ns.db.settings.tooltipCost or not ns.Mats.HavePrices() then return end
 	local cost = ns.Mats.Cost("i" .. id)
 	if not cost or cost.missingPrices > 0 then return end
-	tip:AddDoubleLine("   Materials" .. (cost.made > 1 and " (each)" or ""), PalTip.Money(cost.total / cost.made), 0.85, 0.85, 0.85, 1, 1, 1)
+	-- short form: only which is cheaper, crafting or buying; Shift adds what the materials cost
+	if PalTip.Shift() then
+		tip:AddDoubleLine("   Materials" .. (cost.made > 1 and " (each)" or ""), PalTip.Money(cost.total / cost.made), 0.85, 0.85, 0.85, 1, 1, 1)
+	else
+		PalTip.More(tip, "price details")
+	end
 	if cost.saving then
 		if cost.saving >= 0 then
 			tip:AddDoubleLine("   Crafting saves", PalTip.Money(cost.saving / cost.made), 0.3, 1, 0.3, 0.3, 1, 0.3)

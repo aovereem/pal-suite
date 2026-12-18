@@ -98,14 +98,15 @@ ns.Shell:AddPage({
 		local x, y = 8, -60
 		ui.Check(f, "Show the pet bar", x, y, function() return db().show end, function(v) db().show = v; M:Apply() end, nil, true)
 		y = y - 26
-		ui.Check(f, "Alert when my demon dies", x, y, function() return db().alertDead end, function(v) db().alertDead = v end)
-		y = y - 26
-		ui.Check(f, "Alert when it's low (in combat)", x, y, function() return db().alertLow end, function(v) db().alertLow = v end)
+		ui.Check(f, "Pet alerts", x, y, function() return db().alertDead end,
+			function(v) db().alertDead = v; db().alertLow = v end, "An alert when your demon dies, and when it gets low in combat.")
 		y = y - 32
-		ui.Label(f, "Low means under", "GameFontHighlight"):SetPoint("TOPLEFT", x + 4, y - 3)
-		local low = ui.NumberBox(f, 36, function() return db().low or 35 end, function(v) db().low = math.max(1, math.min(99, v)) end)
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		ui.Label(adv, "Low means under", "GameFontHighlight"):SetPoint("TOPLEFT", x + 4, y - 3)
+		local low = ui.NumberBox(adv, 36, function() return db().low or 35 end, function(v) db().low = math.max(1, math.min(99, v)) end)
 		low:SetPoint("TOPLEFT", x + 130, y)
-		ui.Note(f, "% health", x + 172, y - 4, 200)
+		ui.Note(adv, "% health", x + 172, y - 4, 200)
 		y = y - 34
 		ui.Note(f, "Drag the bar (when frames are unlocked) to move it.", x, y, 440)
 	end,

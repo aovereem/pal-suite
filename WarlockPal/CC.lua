@@ -32,9 +32,10 @@ local function Tokens()
 	local list = { "focus", "target", "mouseover", "pettarget", "targettarget", "focustarget", "pet" }
 	if C_NamePlate and C_NamePlate.GetNamePlates then
 		local ok, plates = pcall(C_NamePlate.GetNamePlates)
-		if ok and type(plates) == "table" then
+		plates = ok and C.Copy(plates)
+		if plates then
 			for _, plate in ipairs(plates) do
-				local token = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+				local token = C.Field(plate, "namePlateUnitToken") or C.Field(C.Field(plate, "UnitFrame"), "unit")
 				if type(token) == "string" then list[#list + 1] = token end
 			end
 		end
@@ -453,12 +454,19 @@ local function CreatureType(unit)
 end
 
 -- true when the target or focus is something this spell works on. An
--- unreadable type counts as yes, so the button is never missing when needed.
+-- unreadable type counts as yes (unless DropPal knows this dungeon has nothing
+-- it works on), so the button is never missing when needed.
 function M:RingWanted(key)
 	local types = RING_TYPES[key]
 	for _, unit in ipairs({ "target", "focus" }) do
 		local kind = CreatureType(unit)
-		if kind == "?" or (kind and types[kind]) then return true end
+		if kind == "?" then
+			-- the game hides the type (dungeons): if DropPal is loaded, ask it which
+			-- creatures of this dungeon the unit could be; without it, show the button
+			local maybe = DropPalAPI and DropPalAPI.UnitTypes and select(2, pcall(DropPalAPI.UnitTypes, unit))
+			if type(maybe) ~= "table" then return true end
+			for t in pairs(maybe) do if types[t] then return true end end
+		elseif kind and types[kind] then return true end
 	end
 	return false
 end

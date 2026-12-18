@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: NotePal
 ## Category: Pals
-## Notes: Notes, an on-screen to-do list that reads crafts, items, reputation and place reminders, a tick-off list that can track quests and items, a quick timer, and tips for your level. Click the minimap button to open it; right-click it for settings. Works alone; CashPal adds price tracking, CraftPal adds guild recipes, MapPal finds the nearest vendor for "Buy" tasks.
-## Version: 1.11.1
+## Notes: Notes, an on-screen to-do list that reads crafts, items, reputation and place reminders, a tick-off list that can track quests and items, a Tonight tab that plans your play session (quests, dungeons, gear upgrades, cooldowns and gold ideas ranked by gold, XP or gear an hour, to fit the time you have), a quick timer, and tips for your level. Click the minimap button to open it; right-click it for settings. Works alone; CashPal adds price tracking, CraftPal adds guild recipes, MapPal finds the nearest vendor for "Buy" tasks and the best farming spot for "Farm" and "Kill" tasks; QuestPal, WarlockPal, DropPal and ResellPal (flips, farms) give the Tonight tab more to plan.
+## Version: 1.14.3
 ## OptionalDeps: CashPal, CraftPal, MapPal
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 ## SavedVariables: NotePalDB
@@ -15,4 +15,9 @@ Track.lua
 Smart.lua
 Board.lua
 API.lua
+PlanUtil.lua
+PlanPlaces.lua
+PlanSources.lua
+Plan.lua
+PlanTab.lua
 NotePal.lua

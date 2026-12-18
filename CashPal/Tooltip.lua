@@ -1,5 +1,5 @@
--- Every item tooltip: what a vendor pays, what disenchanting gives (and into
--- what), the last auction house price, and which of the three is worth most.
+-- Every item tooltip: which is worth most for this item (vendor, disenchant or the
+-- auction house) and its value. Hold Shift for all three and the details.
 local _, ns = ...
 local U, P, DE = ns.U, ns.P, ns.DE
 local T = {}
@@ -79,42 +79,60 @@ function T.Who(ah)
 	return "|cff40ff40" .. tostring(ah.src) .. "|r (guild)"
 end
 
--- Laid out like the game's own tooltips: a line per source, value on the right,
--- the best one in green with a tick; details small and grey under their line.
-function T.Fill(tip, id, data)
-	if not id or not ns.db or tip.cashPalFor == id then return end -- some tooltips fire twice
-	if not On("tip") then return end
-	tip.cashPalFor = id
-	local n = On("stack") and T.StackCount(tip, data, id) or 1
+-- What CashPal knows about one item on this tooltip, and which way is worth most
+-- ("vendor", "ah" or "de"; nil when there is nothing to compare).
+function T.Judge(tip, id, data)
+	local r = {}
+	r.n = On("stack") and T.StackCount(tip, data, id) or 1
 	local _, _, _, _, _, _, _, _, _, _, sell = U.GetItemInfo(id)
-	sell = (On("vendor") and sell and sell > 0) and sell or nil
+	r.sell = (On("vendor") and sell and sell > 0) and sell or nil
 	local ah = On("ah") and P.Last(id) or nil
 	-- random-suffix gear: the item's lowest price is whichever suffix is cheapest, which
 	-- can be a tenth of what this suffix sells for. Use this suffix's own price, or say so.
-	local anySuffix, suffixNone
 	if ah and U.IsGear(id) and tip.GetItem then
 		local _, link = tip:GetItem()
 		if U.SuffixKey(link) then
 			local sp = P.Suffix(link)
 			if sp and sp.min then ah = sp
-			else anySuffix, suffixNone, ah = ah, sp and sp.none, nil end
+			else r.anySuffix, r.suffixNone, ah = ah, sp and sp.none, nil end
 		end
 	end
-	local mats, de
-	if On("de") then mats, de = DE.Materials(id) end
-	local marked = On("destroy") and ns.Bags and ns.Bags.markedIDs[id]
-	if not (sell or ah or anySuffix or mats or marked) then return end
-
-	local bound = IsSoulbound(tip)
-	local ahNet = (ah and not bound) and math.floor(ah.min * (1 - CUT)) or nil
+	r.ah = ah
+	if On("de") then r.mats, r.de = DE.Materials(id) end
+	r.marked = On("destroy") and ns.Bags and ns.Bags.markedIDs[id]
+	r.bound = IsSoulbound(tip)
+	r.ahNet = (ah and not r.bound) and math.floor(ah.min * (1 - CUT)) or nil
 	local best, bestV = nil, 0
-	if ahNet and ahNet > bestV then best, bestV = "ah", ahNet end
-	if sell and sell > bestV then best, bestV = "vendor", sell end
-	if de and de > bestV then best, bestV = "de", de end
-	if not On("best") then best = nil end
+	if r.ahNet and r.ahNet > bestV then best, bestV = "ah", r.ahNet end
+	if r.sell and r.sell > bestV then best, bestV = "vendor", r.sell end
+	if r.de and r.de > bestV then best, bestV = "de", r.de end
+	r.best = On("best") and best or nil
+	return r
+end
+
+-- For other Pals (ResellPal shows its lines only when the auction house wins).
+CashPalAPI = CashPalAPI or {}
+function CashPalAPI.Best(tip, id)
+	if not (tip and id and ns.db) then return nil end
+	local ok, r = pcall(T.Judge, tip, id, nil)
+	return ok and r and r.best or nil
+end
+
+-- Laid out like the game's own tooltips. Without Shift: only the best way to turn
+-- the item into gold (green, with a tick) and its value. Shift shows every line.
+function T.Fill(tip, id, data)
+	if not id or not ns.db or tip.cashPalFor == id then return end -- some tooltips fire twice
+	if not On("tip") then return end
+	tip.cashPalFor = id
+	local r = T.Judge(tip, id, data)
+	local n, sell, ah, anySuffix, mats, de, marked = r.n, r.sell, r.ah, r.anySuffix, r.mats, r.de, r.marked
+	if not (sell or ah or anySuffix or mats or marked) then return end
+	local bound, ahNet, best = r.bound, r.ahNet, r.best
 
 	local PT = PalTip
 	local M, shift = PT.Money, PT.Shift()
+	-- the short form needs a winner; with nothing to compare, show everything
+	local full = shift or not best
 	local mains = {}
 	for _, v in ipairs({ sell or false, ah and ah.min or false, de or false, (shift and ahNet) or false }) do
 		if v then mains[#mains + 1] = v end
@@ -131,15 +149,19 @@ function T.Fill(tip, id, data)
 		return PT.Pad(M(v), eachW) .. "   " .. PT.Pad(M(v * n), allW)
 	end
 
+	local hidden = false
 	-- label, value, is it the best one
 	local function Main(key, label, value)
 		if best == key then
 			tip:AddDoubleLine(CHECK .. label, value, 0.3, 1, 0.3, 0.3, 1, 0.3)
-		else
+		elseif full then
 			tip:AddDoubleLine(label, value, 0.85, 0.85, 0.85, 1, 1, 1)
+		else
+			hidden = true
 		end
 	end
 	local function Sub(left, right)
+		if not full then hidden = true; return end
 		tip:AddDoubleLine("   " .. left, right or "", 0.55, 0.55, 0.55, 0.75, 0.75, 0.75)
 	end
 
@@ -154,43 +176,54 @@ function T.Fill(tip, id, data)
 			Sub("From", T.Who(ah))
 			if ah.c and ah.c < ah.t then Sub("Price last moved", U.Ago(P.Now() - ah.c)) end
 		else
-			PT.More(tip, "price details")
+			hidden = true
 		end
 	elseif anySuffix then -- never the best choice: it's another suffix's price
-		tip:AddDoubleLine("Auction house", GREY .. "?|r", 0.85, 0.85, 0.85)
-		Sub(suffixNone and "None with this suffix at your last scan" or "This suffix's price isn't known yet: scan at the AH")
-		Sub("Cheapest of any suffix", M(anySuffix.min))
+		if full then
+			tip:AddDoubleLine("Auction house", GREY .. "?|r", 0.85, 0.85, 0.85)
+			Sub(r.suffixNone and "None with this suffix at your last scan" or "This suffix's price isn't known yet: scan at the AH")
+			Sub("Cheapest of any suffix", M(anySuffix.min))
+		else
+			hidden = true
+		end
 	elseif On("ah") and (P.ScanTime() or P.ApiTime()) then
-		tip:AddDoubleLine("Auction house", GREY .. "none listed|r", 0.85, 0.85, 0.85)
+		if full then tip:AddDoubleLine("Auction house", GREY .. "none listed|r", 0.85, 0.85, 0.85) else hidden = true end
 	end
 
 	if mats then
 		Main("de", "Disenchant", de and ("~" .. Val(de)) or (GREY .. "no prices yet|r"))
 		if On("mats") then
-			-- name | chance | (Shift) how many, each in its own column; one price on the right
-			local names, pcts = {}, {}
-			for i, m in ipairs(mats) do names[i] = Kit.ItemText(m[1], U.ItemName(m[1])); pcts[i] = MatPct(m) end
-			local nameW, pctW = PT.MaxWidth(names), PT.MaxWidth(pcts)
-			for i, m in ipairs(mats) do
-				local left = PT.PadRight(names[i], nameW) .. "  |cffffd100" .. PT.Pad(pcts[i], pctW) .. "|r"
-				if shift then left = left .. "  " .. MatCount(m) end
-				Sub(left, m[3] and M(m[3]) or (GREY .. "no price|r"))
+			if full then
+				-- name | chance | (Shift) how many, each in its own column; one price on the right
+				local names, pcts = {}, {}
+				for i, m in ipairs(mats) do names[i] = Kit.ItemText(m[1], U.ItemName(m[1])); pcts[i] = MatPct(m) end
+				local nameW, pctW = PT.MaxWidth(names), PT.MaxWidth(pcts)
+				for i, m in ipairs(mats) do
+					local left = PT.PadRight(names[i], nameW) .. "  |cffffd100" .. PT.Pad(pcts[i], pctW) .. "|r"
+					if shift then left = left .. "  " .. MatCount(m) end
+					Sub(left, m[3] and M(m[3]) or (GREY .. "no price|r"))
+				end
+				if not shift then hidden = true end
+			else
+				hidden = true
 			end
-			if not shift then PT.More(tip, "price details") end
 		end
 	end
 
 	-- prices can move from one hover to the next while they're coming in: say why
-	if P.busy then
-		tip:AddLine(("   %sUpdating prices from your scan... %d%%|r"):format(GREY, math.floor((P.progress or 0) * 100)))
-	elseif ns.Share and ns.Share.Incoming then
-		local who, frac = ns.Share.Incoming()
-		if who then tip:AddLine(("   %sGetting guild prices from %s... %d%%|r"):format(GREY, who, math.floor(frac * 100))) end
+	if full then
+		if P.busy then
+			tip:AddLine(("   %sUpdating prices from your scan... %d%%|r"):format(GREY, math.floor((P.progress or 0) * 100)))
+		elseif ns.Share and ns.Share.Incoming then
+			local who, frac = ns.Share.Incoming()
+			if who then tip:AddLine(("   %sGetting guild prices from %s... %d%%|r"):format(GREY, who, math.floor(frac * 100))) end
+		end
 	end
 
 	if marked then
 		tip:AddLine(Kit.Tex("Interface\\Buttons\\UI-GroupLoot-Pass-Up", 0) .. " Among the cheapest in your bags: safe to destroy", 1, 0.35, 0.3)
 	end
+	if hidden and not shift then PT.More(tip, "price details") end
 	tip:Show()
 end
 

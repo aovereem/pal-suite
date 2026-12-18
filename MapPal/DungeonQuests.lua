@@ -715,3 +715,79 @@ DM.QUESTS[533] = {
 	{ q=9246, n="Icy Scale Breastplate", o={ { k="use", who="Frozen Rune", id=181287, at="3233.8,-3439.0,288.5,2;3233.3,-3512.5,288.3,2;3475.9,-3683.8,298.1,2;3475.8,-3585.5,270.2,2", item=22682, t="Frozen Rune" } } },
 	{ q=9251, n="Atiesh, the Befouled Greatstaff", o={ { k="loot", who="Kel'Thuzad", id=15990, at="3746.4,-5113.4,142.0,1", item=22733, t="Staff Head of Atiesh" } } },
 }
+-- >>> Forever's own dungeons
+-- MapPal quest targets in Forever's own dungeons (tools/maps/forever/fquests.py; QuestieDB Forever, GPL-3.0).
+-- No spots there yet (at=""): they show in the dungeon map's boss list.
+DM.QUESTS[2959] = {
+	{ q=92457, n="Starving Arcane", o={ { k="kill", who="Seeking Remnant", id=247003, at="" }, { k="kill", who="Saturated Remnant", id=247001, at="" }, { k="kill", who="Mana Echo", id=246600, at="" } } },
+	{ q=92458, n="Heart of Disruption", o={ { k="loot", who="Shade of the Archmage", id=246020, at="", item=251961, t="Arcane Mote" } } },
+	{ q=92489, n="Power Overwhelming", o={ { k="kill", who="Arcanic Enigma", id=246016, at="" } } },
+	{ q=96984, n="Heart of Disruption", o={ { k="loot", who="Shade of the Archmage", id=246020, at="", item=251961, t="Arcane Mote" } } },
+	{ q=96988, n="Source of Power", o={ { k="loot", who="Unstable Sentinel", id=246017, at="", item=275997, t="Cracked Sentry Core" }, { k="loot", who="Fragmented Sentry", id=246664, at="", item=275997, t="Cracked Sentry Core" } } },
+}
+DM.QUESTS[2970] = {
+	{ q=95776, n="The Only Good Brinescale...", o={ { k="kill", who="Var'Taka", id=258924, at="" } } },
+	{ q=95788, n="Magics of the Drowned City", o={ { k="loot", who="Risen Sentry", id=258792, at="", item=270343, t="I'lalai Fetish" }, { k="loot", who="Profane Necromancer", id=263196, at="", item=270343, t="I'lalai Fetish" }, { k="loot", who="Undying Offering", id=263899, at="", item=270343, t="I'lalai Fetish" } } },
+	{ q=95789, n="Shady Saltseers", o={ { k="loot", who="Saltseer Murderer", id=259979, at="", item=270333, t="Voodoo-Infused Artifact" }, { k="loot", who="Saltseer Cultist", id=259981, at="", item=270333, t="Voodoo-Infused Artifact" }, { k="loot", who="Saltseer Manhunter", id=259987, at="", item=270333, t="Voodoo-Infused Artifact" }, { k="loot", who="Saltseer Coroner", id=260353, at="", item=270333, t="Voodoo-Infused Artifact" } } },
+	{ q=95791, n="The Saltseer Captain", o={ { k="kill", who="Captain Dreadrise", id=260042, at="" }, { k="kill", who="Saltseer Coroner", id=260353, at="" } } },
+	{ q=96774, n="Ancient Gurubashi Idol", o={ { k="loot", who="Deathless Marrow", id=260202, at="", item=276894, t="Ancient Gurubashi Idol" } } },
+	{ q=97130, n="Ancient Gurubashi Secrets", o={ { k="loot", who="Deathless Marrow", id=260202, at="", item=276894, t="Ancient Gurubashi Idol" } } },
+}
+DM.QUESTS[2974] = {
+	{ q=92070, n="A Lost Memento", o={ { k="loot", who="anyone", id=0, at="", item=249698, t="Feathered Charm Necklace" } } },
+	{ q=92069, n="Claws That Rend, Tusks that Gore", o={ { k="loot", who="Withermaw", id=247195, at="", item=249697, t="Claws of the Great Bear" }, { k="loot", who="Bonesnout the Unbroken", id=247198, at="", item=249696, t="Tusks of the Unbroken" } } },
+	{ q=99187, n="The Reliquary of Tyr", o={ { k="loot", who="Elder Shaman Bloodmane", id=247209, at="", item=286415, t="Reliquary of Tyr" } } },
+	{ q=97173, n="Blackmaw Magic", o={ { k="loot", who="Elder Shaman Bloodmane", id=247209, at="", item=276893, t="Blackmaw Ritual Totem" } } },
+	{ q=97198, n="Blackmaw Magic", o={ { k="loot", who="Elder Shaman Bloodmane", id=247209, at="", item=276893, t="Blackmaw Ritual Totem" } } },
+	{ q=92065, n="Blackmaw Reclamation", o={ { k="loot", who="Varrox Bleakhoof", id=247234, at="", item=249692, t="Head of Varrox Bleakhoof" } } },
+	{ q=96088, n="In Demand - Titan Relics", o={ { k="loot", who="Varrox Bleakhoof", id=247234, at="", item=272027, t="Mark of Xavius" } } },
+	{ q=96246, n="Blackmaw Pouches", o={ { k="loot", who="anyone", id=0, at="", item=273050, t="Blackmaw Pouch" } } },
+	{ q=97327, n="Blackmaw Pouches", o={ { k="loot", who="anyone", id=0, at="", item=273050, t="Blackmaw Pouch" } } },
+}
+DM.QUESTS[2994] = {
+	{ q=95262, n="The Secret Prison", o={ { k="kill", who="Blazeroar", id=255702, at="" }, { k="kill", who="Mason Connery", id=264770, at="" } } },
+	{ q=95309, n="No Orc Left Behind", o={ { k="kill", who="Katerina the Cleaner", id=257016, at="" } } },
+	{ q=95454, n="The Honor of the Kor'kron", o={ { k="kill", who="Blazeroar", id=255702, at="" } } },
+	{ q=96332, n="A Little Payback", o={ { k="kill", who="Strashaz Soldier", id=255995, at="" }, { k="kill", who="Strashaz Enchantress", id=255373, at="" }, { k="loot", who="Tidemistress Ca'zass", id=255997, at="", item=273883, t="Ca'zass's Head" } } },
+	{ q=96334, n="Blood Red Bandanas", o={ { k="loot", who="anyone", id=0, at="", item=274028, t="Blood Red Bandana" } } },
+	{ q=96335, n="The Man in the Iron Chains", o={ { k="loot", who="The Questioner", id=256236, at="", item=274029, t="Ornate Shackle Key" } } },
+	{ q=96772, n="The Dragon's Journal", o={ { k="loot", who="Blazeroar", id=255702, at="", item=276890, t="Zarla's Journal" } } },
+}
+DM.QUESTS[2998] = {
+	{ q=98815, n="Highland Hides", o={ { k="loot", who="Shadetooth", id=260325, at="", item=284845, t="Thicket Raptor Hide" }, { k="loot", who="Thicket Lurker", id=260800, at="", item=284845, t="Thicket Raptor Hide" }, { k="loot", who="Thicket Hunter", id=260801, at="", item=284845, t="Thicket Raptor Hide" }, { k="loot", who="Thicket Matriarch", id=260802, at="", item=284845, t="Thicket Raptor Hide" } } },
+	{ q=95646, n="Horrors in the Highland", o={ { k="loot", who="Highland Horror", id=260808, at="", item=270180, t="Horrible Rootcore" } } },
+	{ q=95647, n="Lost in the Thicket Things", o={ { k="kill", who="Ardin Grassman", id=262681, at="" } } },
+	{ q=95664, n="Elder Knowledge", o={ { k="loot", who="Relic Guardian", id=260326, at="", item=270866, t="Titan Relic" } } },
+	{ q=95682, n="Open the Maw", o={ { k="kill", who="Dragonmaw Saboteur", id=275045, at="" }, { k="kill", who="Dragonmaw Warder", id=275044, at="" }, { k="loot", who="Dragonmaw Thaumaturgist", id=275046, at="", item=284844, t="Dragonmaw Dispatch" } } },
+	{ q=95697, n="Changing Tastes", o={ { k="loot", who="Shadetooth", id=260325, at="", item=271100, t="Thicket Raptor Meat" }, { k="loot", who="Thicket Lurker", id=260800, at="", item=271100, t="Thicket Raptor Meat" }, { k="loot", who="Thicket Hunter", id=260801, at="", item=271100, t="Thicket Raptor Meat" }, { k="loot", who="Thicket Stalker", id=271732, at="", item=271100, t="Thicket Raptor Meat" } } },
+	{ q=95810, n="Lost Relic Carry", o={ { k="loot", who="Relic Guardian", id=260326, at="", item=270865, t="Titan Relic" } } },
+	{ q=98824, n="Prehistoric Prism", o={ { k="loot", who="Relic Guardian", id=260326, at="", item=270865, t="Titan Relic" } } },
+}
+DM.QUESTS[2999] = {
+	{ q=95250, n="Abominable Creatures", o={ { k="loot", who="The Baron", id=250660, at="", item=268518, t="Head of the Baron" } } },
+	{ q=92421, n="Light's Justice", o={ { k="loot", who="anyone", id=0, at="", item=268580, t="Intact Limbs" } } },
+	{ q=92422, n="The Wrath of Rath'mael", o={ { k="kill", who="Rath'mael", id=250657, at="" } } },
+	{ q=95195, n="Bloodied Insignia", o={ { k="loot", who="anyone", id=0, at="", item=268540, t="Bloodied Insignia" } } },
+	{ q=95216, n="The New Plague", o={ { k="loot", who="Witherfang", id=250483, at="", item=275443, t="Highly Toxic Strain" } } },
+}
+DM.QUESTS[3001] = {
+	{ q=95790, n="Digestible Research", o={ { k="loot", who="Ravasaur Hunter", id=253214, at="", item=271972, t="Partially Digested Journal Page" }, { k="loot", who="Ravasaur Matriarch", id=253215, at="", item=271972, t="Partially Digested Journal Page" }, { k="loot", who="Ironhide Ravasaur", id=261786, at="", item=271972, t="Partially Digested Journal Page" }, { k="loot", who="Ravasaur Trapper", id=262685, at="", item=271972, t="Partially Digested Journal Page" }, { k="loot", who="Ravasaur Juvenile", id=262696, at="", item=271972, t="Partially Digested Journal Page" }, { k="loot", who="Ravasaur Trapper", id=262697, at="", item=271972, t="Partially Digested Journal Page" } } },
+	{ q=95924, n="Panic at the Digsite", o={ { k="kill", who="Venomridge", id=261813, at="" }, { k="kill", who="Ravasaur Matriarch", id=253215, at="" }, { k="kill", who="Ironhide Ravasaur", id=261786, at="" } } },
+	{ q=95925, n="Mapping the Way Forward", o={ { k="kill", who="[DNT] Kill Credit: Pillar of Assimilation", id=263458, at="" }, { k="kill", who="[DNT] Kill Credit: Drained Crystal", id=263277, at="" }, { k="kill", who="[DNT] Kill Credit: The Doors", id=263461, at="" }, { k="kill", who="[DNT] Kill Credit: Regrowth Vestibule", id=263460, at="" }, { k="kill", who="[DNT] Kill Credit: Destroyed Watcher", id=263462, at="" } } },
+	{ q=97049, n="Essence of Seeping Slimes", o={ { k="loot", who="Seeping Slime", id=262684, at="", item=276235, t="Seeping Slime Essence" } } },
+}
+DM.QUESTS[3039] = {
+	{ q=94975, n="A Token of Vengeance", o={ { k="loot", who="Twilight Grunt", id=258042, at="", item=267091, t="Cultist Ear" }, { k="loot", who="Twilight Warlock", id=258100, at="", item=267091, t="Cultist Ear" }, { k="loot", who="Twilight Outrider", id=258102, at="", item=267091, t="Cultist Ear" }, { k="loot", who="Twilight Lieutenant", id=258104, at="", item=267091, t="Cultist Ear" }, { k="loot", who="Twilight Commander Zarmok", id=258972, at="", item=267091, t="Cultist Ear" }, { k="loot", who="Zalfan Moonshadow", id=268423, at="", item=267091, t="Cultist Ear" } } },
+	{ q=94983, n="Twilight Mementos", o={ { k="loot", who="Twilight Grunt", id=258042, at="", item=267234, t="Twilight Bangle" }, { k="loot", who="Twilight Warlock", id=258100, at="", item=267234, t="Twilight Bangle" }, { k="loot", who="Twilight Outrider", id=258102, at="", item=267234, t="Twilight Bangle" }, { k="loot", who="Twilight Lieutenant", id=258104, at="", item=267234, t="Twilight Bangle" }, { k="loot", who="Twilight Commander Zarmok", id=258972, at="", item=267234, t="Twilight Bangle" }, { k="loot", who="Zalfan Moonshadow", id=268423, at="", item=267234, t="Twilight Bangle" } } },
+	{ q=94972, n="Tome of Twilight", o={ { k="loot", who="Nar'gurk", id=258964, at="", item=267104, t="Tome of Twilight" } } },
+	{ q=94984, n="Tome of Twilight", o={ { k="loot", who="Nar'gurk", id=258964, at="", item=267104, t="Tome of Twilight" } } },
+	{ q=94968, n="Eye of Mugg", o={ { k="loot", who="Overlord Mugg", id=258968, at="", item=267086, t="Eye of Mugg" } } },
+	{ q=94982, n="Eye of Mugg", o={ { k="loot", who="Overlord Mugg", id=258968, at="", item=267086, t="Eye of Mugg" } } },
+	{ q=96771, n="Vengeance of the Highborne", o={ { k="kill", who="Zalfan Moonshadow", id=268423, at="" } } },
+}
+DM.QUESTS[3065] = {
+	{ q=96394, n="The Restless Dead", o={ { k="kill", who="Enraged Apparition", id=263389, at="" }, { k="kill", who="Tormented Soul", id=263390, at="" } } },
+	{ q=96395, n="An Ancient Grudge", o={ { k="kill", who="Faldrim Anvilmar", id=261306, at="" } } },
+	{ q=96393, n="Old Ironforge Incursion", o={ { k="loot", who="Durgen Dirgehammer", id=261319, at="", item=274286, t="Durgen Dirgehammer's Head" } } },
+}
+-- <<< Forever's own dungeons
