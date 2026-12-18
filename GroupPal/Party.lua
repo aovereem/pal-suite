@@ -92,11 +92,11 @@ function P.Read()
 			for _, b in ipairs(D.BUFFS) do
 				if classes[b.class] and not (b.manaOnly and not D.MANA[m.class or ""]) then
 					local has = false
-					for _, n in ipairs(b.names) do if m.buffs[n] then has = true end end
+					for _, n in ipairs(D.BuffNames(b)) do if m.buffs[n] then has = true end end
 					if not has then m.missing[#m.missing + 1] = b.label end
 				end
 			end
-			if m.buffs[D.SOULSTONE_BUFF] then soulstone = m.name end
+			if m.buffs[D.SoulstoneName()] or m.buffs[D.SOULSTONE_BUFF] then soulstone = m.name end
 		end
 	end
 	local counts = { TANK = 0, HEALER = 0, DAMAGER = 0 }

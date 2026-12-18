@@ -84,6 +84,26 @@ def objectives(e):
             if isinstance(z,int) and isinstance(cs,dict) and isinstance(cs.get(1),dict) and isinstance(cs[1].get(1),(int,float)):
                 tr=[z, round(cs[1][1],1), round(cs[1][2],1), t.get(1) if isinstance(t.get(1),str) else '']; break
     return dict(m=mobs[:6], o=obs[:4], t=tr)
+def mob_objectives(e):
+    # every mob that counts for the quest: [npc, kind, itemID] with kind
+    # k = kill it, c = kill credit, d = it drops an item the quest wants
+    o=e.get(10); out=[]; seen=set()
+    def add(n,k,i=0):
+        if isinstance(n,int) and (n,i) not in seen: seen.add((n,i)); out.append([n,k,i])
+    if isinstance(o,dict):
+        for v in (o.get(1) or {}).values():
+            if isinstance(v,dict): add(v.get(1),'k')
+        for v in (o.get(5) or {}).values():
+            if isinstance(v,dict):
+                for x in lst(v.get(1)): add(x,'c')
+                add(v.get(2),'c')
+        for v in (o.get(3) or {}).values():
+            if not isinstance(v,dict): continue
+            iid=v.get(1); it=items.get(iid)
+            if isinstance(it,dict):
+                for x in lst(it.get(2)): add(x,'d',iid)
+    return out
+itemNames={iid:it.get(1) for iid,it in items.items() if isinstance(it,dict) and isinstance(it.get(1),str)}
 res={}
 for qid,e in quests.items():
     if not isinstance(qid,int) or not isinstance(e.get(1),str): continue
@@ -99,6 +119,8 @@ for qid,e in quests.items():
       ev=1 if (e.get(24) or 0)&2 else 0,
       fb=[lst((e.get(3) or {}).get(k)) if isinstance(e.get(3),dict) else [] for k in (1,2)],
       ob=objectives(e),
+      mo=mob_objectives(e),
+      io=sorted({v.get(1) for v in ((e.get(10) or {}).get(3) or {}).values() if isinstance(v,dict) and isinstance(v.get(1),int)}) if isinstance(e.get(10),dict) else [],
       ot=' '.join(x for x in (e.get(8) or {}).values() if isinstance(x,str)) if isinstance(e.get(8),dict) else '')
 # NPCs and objects that start quests: name + where they stand
 def cluster_of(sp, home):
@@ -191,6 +213,6 @@ for i,(nm,_) in DG.items():
     else: ZN[i]=[0,nm]
 for a in ZN:
     if ZN[a][1]=='Referenced dungeon area': ZN[a][1]=''
-res={'quests':res,'npcs':NP,'objects':OB,'zones':ZN,'travel':TRAVEL,'dungeons':DG}
+res={'itemNames':{i:itemNames[i] for i in {m[2] for q in res.values() for m in q['mo'] if m[2]} | {x for q in res.values() for x in q['io']} if i in itemNames},'quests':res,'npcs':NP,'objects':OB,'zones':ZN,'travel':TRAVEL,'dungeons':DG}
 json.dump(res, open(OUT,'w'))
 print('quests out', len(res['quests']), file=sys.stderr)

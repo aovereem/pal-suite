@@ -19,7 +19,7 @@ ns.Kit = Kit
 
 -- Close buttons. The game's own X hides its window through HideUIPanel, which
 -- in combat goes through a protected frame and is blocked for addon windows
--- (a Pal window couldn't be closed mid-fight, 2026-12-12). Hiding our own plain
+-- (a player couldn't close DropPal mid-fight, 2026-12-12). Hiding our own plain
 -- frame directly always works, in or out of combat.
 function Kit.CloseButton(btn, frame)
 	if type(btn) == "table" and btn.SetScript then
@@ -554,7 +554,7 @@ function Kit.Window(cfg)
 end
 
 ---------------------------------------------------------------------------
--- The Pal look for what goes inside a window (2026-12-13): Apple's
+-- The Pal look for what goes inside a window (a player, 2026-12-13): Apple's
 -- rules (one point per screen, the deciding number biggest and lined up,
 -- details on hover) in the game's own look. Class Pals (WarlockPal...) keep
 -- their own look only for their on-screen HUD (WarlockPal's wheel).

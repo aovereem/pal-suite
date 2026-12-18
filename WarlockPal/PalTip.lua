@@ -19,7 +19,7 @@
 --   PalTip.Failed(ok)       true for a GET_ITEM_INFO_RECEIVED that loaded nothing:
 --                           don't redraw on those, or the redraw asks again
 local addonName = ...
-local VERSION = 3
+local VERSION = 4
 
 local P = rawget(_G, "PalTip")
 if type(P) == "table" and (P.version or 0) >= VERSION then return end
@@ -182,9 +182,18 @@ local function Report(flips, secs)
 end
 P.Report = Report
 
-function P.Watch(tip)
+function P.Watch(tip, data)
 	local w = W()
 	if not w or w.reported or not tip then return end
+	-- only flips of the SAME item count: sweeping the mouse over items the game
+	-- hasn't loaded yet shows "Retrieving..." once per item, which is normal
+	local id = type(data) == "table" and data.id or nil
+	if id == nil and tip.GetItem then
+		local ok, _, link = pcall(tip.GetItem, tip)
+		id = ok and type(link) == "string" and link:match("item:(%d+)") or nil
+	end
+	id = id and tonumber(id) or id
+	if id ~= w.id then w.id, w.was, w.flips, w.t0 = id, nil, 0, nil end
 	local name = tip.GetName and tip:GetName()
 	local line = name and rawget(_G, name .. "TextLeft1")
 	local text = line and line.GetText and line:GetText()
@@ -236,7 +245,7 @@ if not P.started then
 		P.added = true
 		local TDP = rawget(_G, "TooltipDataProcessor")
 		if TDP and TDP.AddTooltipPostCall and Enum and Enum.TooltipDataType then
-			TDP.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tip) pcall(P.Finish, tip); pcall(P.Watch, tip) end)
+			TDP.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tip, data) pcall(P.Finish, tip); pcall(P.Watch, tip, data) end)
 		else
 			for _, name in ipairs(tips) do
 				local tip = rawget(_G, name)

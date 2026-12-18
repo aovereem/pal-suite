@@ -266,23 +266,17 @@ ns.Shell:AddPage({
 		local x, y = 8, -60
 		ui.Check(f, "Show the Life Tap button", x, y, function() return db().show end, function(v) db().show = v; M:Apply() end, nil, true)
 		y = y - 32
-		ui.Label(f, "Light up below", "GameFontHighlight"):SetPoint("TOPLEFT", x + 4, y - 3)
-		local m = ui.NumberBox(f, 36, function() return db().mana or 40 end, function(v) db().mana = math.max(1, math.min(99, v)) end)
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		ui.Label(adv, "Light up below", "GameFontHighlight"):SetPoint("TOPLEFT", x + 4, y - 3)
+		local m = ui.NumberBox(adv, 36, function() return db().mana or 40 end, function(v) db().mana = math.max(1, math.min(99, v)) end)
 		m:SetPoint("TOPLEFT", x + 120, y)
-		ui.Note(f, "% mana", x + 162, y - 4, 100)
+		ui.Note(adv, "% mana", x + 162, y - 4, 100)
 		y = y - 28
-		ui.Label(f, "while above", "GameFontHighlight"):SetPoint("TOPLEFT", x + 4, y - 3)
-		local h = ui.NumberBox(f, 36, function() return db().health or 60 end, function(v) db().health = math.max(1, math.min(99, v)) end)
+		ui.Label(adv, "while above", "GameFontHighlight"):SetPoint("TOPLEFT", x + 4, y - 3)
+		local h = ui.NumberBox(adv, 36, function() return db().health or 60 end, function(v) db().health = math.max(1, math.min(99, v)) end)
 		h:SetPoint("TOPLEFT", x + 120, y)
-		ui.Note(f, "% health", x + 162, y - 4, 100)
-		y = y - 32
-		ui.Check(f, "Show the tap on my health bar", x, y + 0, function() return db().band ~= false end,
-			function(v) db().band = v end,
-			"Red = health the tap takes, green = what your HoTs will still heal. Green past the red = a free tap.")
-		y = y - 26
-		ui.Check(f, "Light up while a heal over time is on me", x, y, function() return db().hot ~= false end,
-			function(v) db().hot = v end,
-			"Renew, Rejuvenation or any heal over time pays back the tap, so the button lights up (shows \"HoT\") unless your mana is nearly full.")
+		ui.Note(adv, "% health", x + 162, y - 4, 100)
 		y = y - 36
 		ui.Note(f, "Unlock frames to drag it. It stays dim when the game hides your mana or health in combat.", x, y, 440)
 	end,

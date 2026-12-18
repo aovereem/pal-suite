@@ -751,6 +751,13 @@ Redraw = function()
 	LayoutProfessions()
 	win.rows = Build()
 	win:SelectTab(win.mode)
+	-- crafting tab: "count sales" instead of "show offline" (it lists only your own recipes)
+	if win.offline and win.resale then
+		local lv = win.mode == "leveling"
+		win.offline:SetShown(not lv)
+		win.resale:SetShown(lv)
+		win.resale:SetChecked(S().levelResale and true or false)
+	end
 	win:SetTabText("board", ("Board (%d)"):format(ns.Board.Count()))
 	local mine = D.Mine()
 	local scanned = false
@@ -897,6 +904,23 @@ local function Create()
 	offline:SetScript("OnClick", function(self) S().showOffline = self:GetChecked() and true or false; win.offset = 0; Redraw() end)
 	f.offline = offline
 
+	local resale = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+	resale:SetSize(22, 22)
+	resale:SetPoint("BOTTOMLEFT", 8, 6)
+	local rl = resale:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	rl:SetPoint("LEFT", resale, "RIGHT", 2, 0)
+	rl:SetText("Count sales")
+	resale:SetScript("OnClick", function(self) S().levelResale = self:GetChecked() and true or false; win.offset = 0; Redraw() end)
+	resale:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Count sales", 1, 1, 1)
+		GameTooltip:AddLine("Count what the crafted items sell for on the AH (after its cut) in the cost per point. Off: materials only. Needs CashPal prices.", nil, nil, nil, true)
+		GameTooltip:Show()
+	end)
+	resale:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	resale:Hide()
+	f.resale = resale
+
 	f.count = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.count:SetPoint("BOTTOMLEFT", 120, 12)
 	f.scroll = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -913,6 +937,16 @@ local function Create()
 	f.rows = {}
 	f:Hide()
 	return f
+end
+
+-- for SideTab.lua: the window itself, and opening a tab on one profession
+function W.Frame() win = win or Create(); return win end
+function W.ShowFor(mode, prof)
+	win = win or Create()
+	win.mode, win.offset, win.sel = mode, 0, nil
+	if prof then win.prof = prof end
+	if win.SelectTab then win:SelectTab(mode) end
+	if win:IsShown() then Redraw() else win:Show() end
 end
 
 function W.Toggle(mode)

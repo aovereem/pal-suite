@@ -101,11 +101,23 @@ end
 function R.CurrentDungeon()
 	local inside, kind = Safe(IsInInstance)
 	if not inside or (kind ~= "party" and kind ~= "raid") then return nil end
-	local name = Safe(GetInstanceInfo)
+	local name, _, _, _, _, _, _, mapID = Safe(GetInstanceInfo)
+	R.currentMap = type(mapID) == "number" and mapID or nil
 	return name
 end
 
+-- the checks read every bag slot and the whole quest log: keep them a few seconds, so a busy group
+-- (auras, bag updates) doesn't run them over and over ("script ran too long")
+local checked, checkedAt = nil, -100
+function R.Dirty() checked = nil end
 function R.Checks()
+	local now = (GetTime and GetTime()) or 0
+	if checked and now - checkedAt < 3 then return checked end
+	checked, checkedAt = R.ChecksNow(), now
+	return checked
+end
+
+function R.ChecksNow()
 	local list = {}
 	local function Add(state, text, tip, key) list[#list + 1] = { state = state, text = text, tip = tip, key = key } end
 	local _, class = Safe(UnitClass, "player")
@@ -113,10 +125,14 @@ function R.Checks()
 	local here = R.CurrentDungeon()
 
 	if here then
-		local d = D.Dungeon(here)
+		local d = D.DungeonByMap(R.currentMap) or D.Dungeon(here)
 		if d then
-			local fits = level >= d[2] and level <= d[3]
-			Add(fits and "ok" or "warn", ("%s is for levels %d-%d (you're %d)"):format(d[1], d[2], d[3], level))
+			-- the game gives one level per dungeon (the one it's tuned for); 10+ over it is mostly grey
+			local low, high = level < d.level, level >= d.level + 10
+			local text = ("%s is tuned for level %d (you're %d)"):format(d.name, d.level, level)
+			if low then text = text .. ": expect a hard run"
+			elseif high then text = text .. ": little XP left here" end
+			Add(low and "warn" or "ok", text, "The level the game itself sets for this dungeon.")
 		else
 			Add("info", "You're in " .. here)
 		end

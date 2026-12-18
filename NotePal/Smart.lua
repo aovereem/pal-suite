@@ -234,7 +234,16 @@ end
 ---------------------------------------------------------------------------
 
 S.STANDINGS = { hated = 1, hostile = 2, unfriendly = 3, neutral = 4, friendly = 5, honored = 6, revered = 7, exalted = 8 }
-S.STANDING_NAMES = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+-- Standing names as the game words them (FACTION_STANDING_LABEL1..8, so they follow the client's
+-- language); the typed list is only the fallback.
+-- (Task text is parsed in English words, so NextRank keeps S.STANDING_WORDS.)
+local STANDING_FALLBACK = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+S.STANDING_WORDS = STANDING_FALLBACK
+S.STANDING_NAMES = setmetatable({}, { __index = function(_, i)
+	local g = type(i) == "number" and rawget(_G, "FACTION_STANDING_LABEL" .. i)
+	if type(g) == "string" and g ~= "" then return g end
+	return STANDING_FALLBACK[i]
+end })
 -- Reputation where each standing starts (neutral = 0).
 S.THRESHOLD = { -42000, -6000, -3000, 0, 3000, 9000, 21000, 42000 }
 
@@ -923,7 +932,7 @@ local function RepLabel(f)
 end
 
 local function NextRank(f)
-	return Lower(S.STANDING_NAMES[math.min(8, math.max(5, ((f and f.standing) or 4) + 1))])
+	return Lower(S.STANDING_WORDS[math.min(8, math.max(5, ((f and f.standing) or 4) + 1))])
 end
 
 -- Items matching q: your bags and every item name we've learned; for "Buy",

@@ -356,6 +356,10 @@ ns.Shell:AddPage({
 		local x, y = 8, -60
 		ui.Check(f, "Show the summon button", x, y, function() return db().show end, function(v) db().show = v; M:Apply() end,
 			nil, true)
+		y = y - 30
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		f = adv -- the rest is under the fold
 		ui.Check(f, "Fade the rest of the dock while the dial is open", x, y - 28, function() return db().dim ~= false end,
 			function(v) db().dim = v; M:Apply() end, nil, true)
 		ui.Check(f, "Close the dial after I pick one", x + 230, y, function() return db().close end,

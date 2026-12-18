@@ -18,10 +18,29 @@ local function Before() return db().before or 0 end
 
 local function Left(sec) return ns:FormatTime(math.max(0, sec)) .. " left" end
 
+-- Is the temporary enchant on the main hand one of ours? Wizard Oil,
+-- sharpening stones etc. are also temporary enchants, so look for the
+-- stone's name in the weapon's tooltip. "stone", "other", or nil (can't read).
+local function StoneWord(id, fallback)
+	local n = C.SpellName(id) or fallback
+	return (n:gsub("^Create ", ""))
+end
+function M.EnchantKind()
+	local lines = C.InventoryLines and C.InventoryLines(16)
+	if not lines then return nil end
+	local words = { StoneWord(2362, "Create Spellstone"), StoneWord(6366, "Create Firestone"), "Spellstone", "Firestone" }
+	for _, text in ipairs(lines) do
+		for _, w in ipairs(words) do
+			if text:find(w, 1, true) then return "stone" end
+		end
+	end
+	return "other"
+end
+
 -- The temporary enchant on your main-hand weapon (Firestone / Spellstone on
 -- Forever): has, seconds left. Forever's old global GetWeaponEnchantInfo
 -- answers false (per Warlock Kit's notes), so C_Item's is tried first.
-function M.WeaponEnchant()
+local function RawWeaponEnchant()
 	if C_Item and C_Item.GetWeaponEnchantInfo then
 		local slot = Enum and Enum.WeaponSlot and Enum.WeaponSlot.MainHand or 0
 		local ok, list = pcall(C_Item.GetWeaponEnchantInfo, slot)
@@ -40,6 +59,13 @@ function M.WeaponEnchant()
 		if ok then return false end
 	end
 	return nil -- can't tell
+end
+
+-- has, seconds left, kind ("stone" / "other" / nil = couldn't read the name)
+function M.WeaponEnchant()
+	local has, left = RawWeaponEnchant()
+	if not has then return has end
+	return true, left, M.EnchantKind()
 end
 
 local holder, buttons = nil, {}
@@ -102,8 +128,10 @@ local CHECKS = {
 	{
 		key = "weapon", label = "Weapon stone (Firestone / Spellstone) missing or running out",
 		check = function(bags)
-			local has, left = M.WeaponEnchant()
+			local has, left, kind = M.WeaponEnchant()
 			if has == nil then return end
+			-- an oil or sharpening stone is on: not ours, and a stone would replace it
+			if has and kind == "other" then return end
 			if has and (not left or left > Before()) then return end
 			-- your pick (Spellstone unless you chose Firestone) first, the other one second
 			local fire = db().firestone
@@ -179,7 +207,10 @@ function M:Refresh()
 	local bags = ScanBags()
 	local todo = {}
 	-- remember that you use weapon stones, so "missing" only nags those who do
-	if M.WeaponEnchant() then db().weaponSeen = true end
+	do
+		local has, _, kind = M.WeaponEnchant()
+		if has and kind ~= "other" then db().weaponSeen = true end
+	end
 	if db().on then
 		for _, c in ipairs(CHECKS) do
 			local want = db().checks[c.key]
@@ -273,7 +304,7 @@ local function BuildStones()
 	stoneDial:SetSize(1, 1)
 	stoneDial:Hide()
 	stoneDial:HookScript("OnShow", function() if ns.Dock then ns.Dock:Dim(true, "stones") end end)
-	stoneDial:HookScript("OnHide", function() if ns.Dock then ns.Dock:Dim(false) end end)
+	stoneDial:HookScript("OnHide", function() if ns.Dock then ns.Dock:Dim(false, "stones") end end)
 	if stoneDial.WrapScript then
 		stoneDial:WrapScript(stoneMain, "OnClick", [[
 			if button == "LeftButton" then
@@ -423,6 +454,9 @@ ns.Shell:AddPage({
 		local x, y = 8, -60
 		ui.Check(f, "Show reminders", x, y, function() return db().on end, function(v) db().on = v; M:Refresh() end, nil, true)
 		y = y - 30
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		f = adv -- the rest is under the fold
 		ui.Label(f, "Remind me about", "GameFontNormal"):SetPoint("TOPLEFT", x + 4, y)
 		y = y - 20
 		for _, c in ipairs(CHECKS) do

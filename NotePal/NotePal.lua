@@ -1,6 +1,7 @@
--- NotePal: a small window with three tabs and a quick timer.
+-- NotePal: a small window with four tabs and a quick timer.
 --   Notes     - free text for notes to yourself
 --   List      - a checklist you tick off, like Reminders
+--   Tonight   - what to do this session, ranked by gold, XP or gear an hour (PlanTab.lua)
 --   Tips      - what to do at your level: training, class quests, dungeons
 -- Notes and the list are saved account-wide (NotePalDB), so every character
 -- sees them. Open it with the minimap button (right-click: settings) or
@@ -978,7 +979,7 @@ local function CreateWindow()
 		name = "NotePalFrame", title = "NotePal",
 		width = db.width or 380, height = db.height or 340,
 		pos = function() return db end,
-		tabs = { { "notes", "Notes" }, { "list", "List" }, { "tips", "Tips" } },
+		tabs = { { "notes", "Notes" }, { "list", "List" }, { "plan", "Tonight" }, { "tips", "Tips" } },
 		onTab = function(key) SelectTab(key) end,
 	})
 	f:SetFrameStrata("DIALOG")
@@ -991,7 +992,7 @@ local function CreateWindow()
 	f:Hide()
 	frame = f
 
-	for _, key in ipairs({ "notes", "list", "tips" }) do
+	for _, key in ipairs({ "notes", "list", "plan", "tips" }) do
 		local p = CreateFrame("Frame", nil, f)
 		p:SetPoint("TOPLEFT", 12, -32)
 		p:SetPoint("BOTTOMRIGHT", -12, 40)
@@ -1001,6 +1002,7 @@ local function CreateWindow()
 	BuildNotesPanel(panels.notes)
 	BuildListPanel(panels.list)
 	BuildTipsPanel(panels.tips)
+	ns.PlanTab.Build(panels.plan)
 	BuildTimerBar(f)
 
 	-- Resize grip, bottom right.
@@ -1135,12 +1137,9 @@ local menu = ns.Kit.Menu({ name = "NotePalMenu", title = "NotePal settings", wid
 	{ "Notes", nil, function() Toggle("notes") end, "Free text for notes to yourself." },
 	{ "List", nil, function() Toggle("list") end, "A checklist you tick off. Items can track quests and bag items." },
 	{ "Tips for your level", nil, function() Toggle("tips") end, "Training, class quests and dungeons for your level." },
-	{ header = "Window" },
-	{ "Move window to the middle", nil, ResetWindow, "Puts the NotePal window back in the middle of the screen at its normal size." },
 	{ header = "On-screen list" },
 	{ "Show list on screen", function() return ns.Kit.OnOff(not db.board.hidden) end, function() db.board.hidden = not db.board.hidden or nil; ns.Board.Refresh() end, "Your list floats on the screen with no window around it. Click a task to change it, type on the bottom line to add one." },
 	{ "Lock its position", function() return ns.Kit.OnOff(db.board.locked) end, function() db.board.locked = not db.board.locked or nil end, "Stops the list moving when you drag its title." },
-	{ "Hide finished tasks", function() return ns.Kit.OnOff(db.board.hideDone) end, function() db.board.hideDone = not db.board.hideDone or nil; ns.Board.Refresh() end, "Ticked-off tasks disappear from the on-screen list instead of being crossed out." },
 	{ "Hide in combat", function() return ns.Kit.OnOff(db.board.hideInCombat) end, function() db.board.hideInCombat = not db.board.hideInCombat or nil; ns.Board.Refresh() end, "Hides the on-screen list while you fight." },
 	{ "Game's quest tracker", function()
 		local m = ns.Board.TrackerMode()
@@ -1150,8 +1149,10 @@ local menu = ns.Kit.Menu({ name = "NotePalMenu", title = "NotePal settings", wid
 		db.board.tracker = order[ns.Board.TrackerMode()]
 		ns.Board.ApplyTracker()
 	end, "The game's own quest tracker. \"hide under list\" hides it only while your NotePal list sits on top of it (NotePal shows your quests too). Click to switch: hide under list, hidden, shown." },
-	{ "Vendor has what I need", function() return ns.Kit.OnOff(db.board.merchantAlert ~= false) end, function() db.board.merchantAlert = db.board.merchantAlert == false end, "When you talk to a vendor who sells an item on your list that you still need, NotePal says so, with how many more." },
-	{ "Move list back to its spot", nil, function() ns.Board.ResetPosition() end, "Puts the on-screen list back on the left side of the screen and shows it." },
+	{ advanced = true },
+	{ header = "On-screen list" },
+	{ "Hide finished tasks", function() return ns.Kit.OnOff(db.board.hideDone) end, function() db.board.hideDone = not db.board.hideDone or nil; ns.Board.Refresh() end, "Ticked-off tasks disappear from the on-screen list instead of being crossed out." },
+	{ "Reset positions", nil, function() ResetWindow(); ns.Board.ResetPosition() end, "Puts the NotePal window back in the middle of the screen at its normal size, and the on-screen list back on the left side (and shows it)." },
 	{ header = "NotePal" },
 	{ "Minimap button", function() return ns.Kit.OnOff(not db.minimapHide) end, ToggleButton, ns.Kit.HideTip("NotePal") },
 } })
@@ -1207,6 +1208,7 @@ loader:SetScript("OnEvent", function(_, event, arg1)
 		db.text = db.text or ""
 		db.items = db.items or {}
 		db.board = db.board or {}
+		db.board.merchantAlert = nil -- no longer a setting (2026-12-14 settings trim): always on
 		ns.db = db
 		ns.AddItem, ns.UpdateTracked, ns.TrackQuest, ns.Print = AddItem, UpdateTracked, TrackQuest, Print
 		CreateWindow()
@@ -1215,7 +1217,7 @@ loader:SetScript("OnEvent", function(_, event, arg1)
 		CreateMinimapButton()
 		ns.Kit.OptionsPage({
 			name = "NotePal",
-			notes = "Notes, a tick-off list that can track quests and items, a quick timer, and tips for your level.",
+			notes = "Notes, a tick-off list that can track quests and items, a Tonight tab that plans your play session, a quick timer, and tips for your level.",
 			isShown = function() return not db.minimapHide end,
 			setShown = function(v) db.minimapHide = not v; ApplyButtonShown() end,
 			main = { "Open NotePal", function() Toggle() end },

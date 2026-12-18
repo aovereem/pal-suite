@@ -60,8 +60,27 @@ function U.SavedName(key, name, quality)
 	if s then local q, n = s:match("^(%d+):(.*)$"); return n, tonumber(q) end
 end
 
+-- Item info only for items the game already has. GetItemInfo on any other item makes
+-- the game load it; ResellPal's lists repaint every second and the game drops loaded
+-- items again now and then, so a long Gear deals list kept dozens of items loading
+-- all the time and the item tooltip you were hovering flickered to "Retrieving item
+-- information" (0.11.2, PalTip watch: 82 loads in 10s, all gear from this list).
+-- Missing items are asked for at most once a minute (PalTip.Ask); the saved name fills in.
+function U.Cached(id)
+	local f = C_Item and C_Item.IsItemDataCachedByID
+	if type(f) ~= "function" or not id then return true end -- can't tell: old behaviour
+	local ok, yes = pcall(f, id)
+	return not ok or yes == true
+end
+
+function U.Info(x, id)
+	id = id or tonumber(x) or (type(x) == "string" and tonumber(x:match("item:(%d+)")))
+	if id and not U.Cached(id) then PalTip.Ask(id); return nil end
+	return U.GetItemInfo(x)
+end
+
 function U.Item(id)
-	local name, _, quality, _, _, _, _, _, _, icon = U.GetItemInfo(id)
+	local name, _, quality, _, _, _, _, _, _, icon = U.Info(id, id)
 	if name then U.SavedName(id, name, quality)
 	else
 		local n, q = U.SavedName(id)

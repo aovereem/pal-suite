@@ -13,6 +13,8 @@ ok(NotePalFrame:IsShown(), "left-click opens NotePal")
 NotePalMinimapButton._scripts.OnClick(NotePalMinimapButton, "RightButton")
 ok(NotePalMenu and NotePalMenu:IsShown(), "right-click opens settings")
 for _, r in ipairs(NotePalMenu.rows) do r._scripts.OnClick(r) end
+ok(NotePalMenuAdvanced and NotePalMenuAdvanced:IsShown(), "Advanced... opens the advanced menu")
+for _, r in ipairs(NotePalMenuAdvanced.rows) do r._scripts.OnClick(r) end
 ok(NotePalDB.minimapHide == true, "menu hides the button")
 ok(NotePalDB.tab == "tips", "menu opened the tips tab")
 for _, t in ipairs(NotePalFrame.tabs) do t._scripts.OnClick(t) end
@@ -159,8 +161,14 @@ NotePalDB.board.tracker = "show"; Rect(NotePalBoard, 150, 450, 450, 300); NS.Boa
 ok(ObjectiveTrackerFrame:IsShown(), "'shown' setting keeps it")
 NotePalDB.board.tracker = nil
 -- pinned by the top-left corner
+local uw, uh = UIParent.GetWidth, UIParent.GetHeight
+UIParent.GetWidth = function() return 1366 end; UIParent.GetHeight = function() return 768 end
+NotePalBoard.GetLeft = function() return 120 end; NotePalBoard.GetTop = function() return 900 end
+NS.Board.SavePos()
+ok(NotePalDB.board.pos[4] == 768, "title kept on screen when saved above the top")
 NotePalBoard.GetLeft = function() return 120 end; NotePalBoard.GetTop = function() return 640 end
 NS.Board.SavePos()
+UIParent.GetWidth, UIParent.GetHeight = uw, uh
 ok(NotePalDB.board.pos[1] == "TOPLEFT" and NotePalDB.board.pos[2] == "BOTTOMLEFT" and NotePalDB.board.pos[4] == 640, "list pinned by its top-left")
 local sc = S.Suggest("troll's")
 local hasCraft
@@ -245,6 +253,55 @@ ok(not NS.Board.CanMap(buy), "once you have them, no more routing to a vendor")
 BAGS[3372] = 5; buy.done, buy.met, unknown.done, unknown.met = nil, nil, nil, nil; NS.UpdateTracked(true)
 MapPalAPI = nil
 ok(not NS.Board.CanMap(buy), "MapPal gone: no vendor routing")
+-- Farm / Kill tasks and MapPal's farming spots (1.13.0)
+do
+	local farmed, named
+	MapPalAPI = { version = 3, RouteTo = function() return true end,
+		SoldBy = function(id) return id == 3372 and 12 or 0 end,
+		VendorItem = function() end, VendorSearch = function() return {} end, NearestVendor = function() end,
+		RouteToVendor = function(id) farmed = "vendor"; return true end,
+		CanFarm = function(id) return id == 3372 or id == 6889 end,
+		FarmItem = function(id, need, have) farmed = { id, need, have }; return true end,
+		CanFarmName = function(t) t = t:lower(); if t == "boars" then return "mob" end end,
+		FarmName = function(t, need) named = { t, need }; return true end,
+		FarmHint = function() return { name = "Taloned Swoop", zone = "Mulgore", far = "3 min", mins = "20 min" } end }
+	local egg = add("Farm 20 [item:6889]")
+	if egg.kind ~= "item" then egg.kind, egg.id, egg.need, egg.met, egg.have = "item", 6889, 20, nil, 0 end
+	ok(NS.Board.FarmKind(egg) == "item" and NS.Board.CanMap(egg), "Farm task for a dropped item can be mapped")
+	ok(NS.Board.MapPath(egg) and type(farmed) == "table" and farmed[1] == 6889 and farmed[2] == 20, "Alt+click a Farm task loops the best farming spot")
+	local kill = add("Kill 10 boars")
+	ok(kill.kind == "count" and NS.Board.FarmKind(kill) == "mob", "Kill task: MapPal knows the mob")
+	ok(NS.Board.MapPath(kill) and named and named[1] == "boars" and named[2] == 10, "Alt+click a Kill task farms that mob")
+	-- an item vendors sell AND mobs drop: Buy goes to the vendor, Farm farms it
+	farmed = nil
+	local buy2 = add("Buy 5 leaded vial")
+	buy2.kind, buy2.id, buy2.need, buy2.met = "item", 3372, 5, nil
+	ok(NS.Board.MapPath(buy2) and farmed == "vendor", "Buy still heads to the vendor")
+	buy2.text = "Farm 5 Leaded Vial"
+	farmed = nil
+	ok(NS.Board.MapPath(buy2) and type(farmed) == "table" and farmed[1] == 3372, "Farm on a vendor item farms it")
+	-- tooltip names the spot
+	NS.Board.Refresh()
+	local krow
+	for _, r in ipairs(NS.Board.rows) do if r.item == kill and not r.part and r._shown then krow = r end end
+	local lines = {}
+	local oldAdd = GameTooltip.AddLine
+	GameTooltip.AddLine = function(self, l) lines[#lines + 1] = l end
+	if krow and krow._scripts.OnEnter then krow._scripts.OnEnter(krow) end
+	GameTooltip.AddLine = oldAdd
+	local spot, alt
+	for _, l in ipairs(lines) do
+		if l:find("Best spot: Taloned Swoop, Mulgore (3 min away, about 20 min to farm)", 1, true) then spot = true end
+		if l:find("best spot to farm it", 1, true) then alt = true end
+	end
+	ok(krow and spot and alt, "Kill task tooltip names the best spot and the Alt+click")
+	MapPalAPI = nil
+	ok(not NS.Board.CanMap(kill) and not NS.Board.MapPath(kill), "no MapPal: no farming spot")
+	for _, it2 in ipairs({ egg, kill, buy2 }) do
+		for i = #NotePalDB.items, 1, -1 do if NotePalDB.items[i] == it2 then table.remove(NotePalDB.items, i) end end
+	end
+	NS.UpdateTracked(true)
+end
 -- talking to a vendor who sells something on your list (works alone)
 local stock = { "|cffffffff|Hitem:2320|h[Coarse Thread]|h|r", "|cffffffff|Hitem:3372|h[Leaded Vial]|h|r" }
 GetMerchantNumItems = function() return #stock end
@@ -264,6 +321,119 @@ for i = #NotePalDB.items, 1, -1 do if NotePalDB.items[i] == buy or NotePalDB.ite
 NotePalDB.items[#NotePalDB.items + 1] = { text = "Inferno quest chain: ask your warlock trainer." }
 NS.UpdateTracked(true)
 ok(NotePalBoard:IsShown(), "plain notes still show")
+
+-- ===================== Tonight tab (session planner)
+do
+	local saved = {}
+	local function mock(name, v) saved[name] = saved[name] == nil and (rawget(_G, name) or false) or saved[name]; _G[name] = v end
+	local level = 30
+	mock("UnitLevel", function() return level end)
+	mock("GetMaxPlayerLevel", function() return 60 end)
+	mock("UnitXPMax", function() return 50000 end)
+	mock("GetXPExhaustion", function() return 4000 end)
+	mock("GetRealZoneText", function() return "The Barrens" end)
+	mock("UnitFactionGroup", function() return "Horde" end)
+	local quests = {
+		{ "The Barrens", true }, { "Wharfmaster Dizzywig", false, 30, true }, { "Consumed by Hatred", false, 29, false },
+		{ "Too Hard", false, 36, false }, { "Stonetalon Mountains", true }, { "Arachnophobia", false, 30, false },
+		{ "Big Group Thing", false, 31, false, 5 }, { "Razorfen Kraul", true }, { "Willix the Importer", false, 30, false },
+	}
+	mock("C_QuestLog", setmetatable({
+		GetNumQuestLogEntries = function() return #quests end,
+		GetInfo = function(i) local q = quests[i]; return { title = q[1], isHeader = q[2], level = q[3], questID = 100 + i, suggestedGroup = q[5] } end,
+		IsComplete = function(id) local q = quests[id - 100]; return q and q[4] == true end,
+	}, { __index = saved.C_QuestLog or nil }))
+	mock("GetQuestLogRewardXP", function(id) return id == 102 and 2850 or 0 end)
+	mock("GetQuestLogRewardMoney", function(id) return id == 102 and 1500 or 0 end)
+	local locks = {}
+	mock("GetNumSavedInstances", function() return #locks end)
+	mock("GetSavedInstanceInfo", function(i) return locks[i][1], 1, locks[i][2], 1, true end)
+	mock("IsAltKeyDown", function() return false end)
+	local PS, PL, PT = NS.PlanSources, NS.Plan, NS.PlanTab
+	local function find(list, key) for _, a in ipairs(list) do if a.key == key then return a end end end
+	-- alone (no other Pal)
+	for _, g in ipairs({ "QuestPalAPI", "WarlockPalAPI", "DropPalAPI", "ResellPalAPI", "CashPalAPI", "MapPalAPI", "CraftPalDB" }) do mock(g, nil) end
+	local all, ctx, links = PS.All()
+	ok(next(links) == nil, "Tonight alone: no links")
+	local ti = find(all, "turnins")
+	ok(ti and ti.xp == 2850 and ti.gold == 1500 and ti.tasks[1].questID == 102, "Tonight: turn-ins with the game's XP, tracked quest")
+	ok(find(all, "zone:The Barrens") and find(all, "zone:Stonetalon Mountains").travel == 10, "Tonight: quests per zone, travel for another zone")
+	ok(find(all, "dungeon:Scarlet Monastery") and not find(all, "dungeon:The Stockade"), "Tonight: dungeons by level and faction")
+	local plan = PL.Make("xp", 60)
+	ok(#plan.steps > 0 and plan.steps[1].kind == "turnins" and plan.minutes <= 60, "Tonight: XP plan fits the hour, turn-ins first")
+	ok(#PL.Make("gear", 60).steps == 0, "Tonight: no gear plan without WarlockPal")
+	level = 60
+	ok(PL.Make("xp", 60).empty:find("top level"), "Tonight: max level says why there's no XP plan")
+	level = 30
+	-- with other Pals
+	mock("QuestPalAPI", { TurnInRoute = function() return { seconds = 240, stops = { { name = "Wharfmaster Dizzywig", zone = "The Barrens", mapID = 1413, x = 63, y = 38, turnIn = 1, pickUp = 2,
+		turnInIDs = { 888 }, turnInNames = { "Stolen Booty" }, pickUpNames = { "Ziz Fizziks", "Southsea Freebooters", "The Missing Shipment" } } } } end,
+		DungeonQuests = function(n) if n == "Scarlet Monastery" then return { inLog = { { id = 501, name = "In the Name of the Light" } }, ready = {} } end end })
+	mock("WarlockPalAPI", { Places = function() return {
+		{ place = "Scarlet Monastery", gain = 40, items = { { id = 7720, name = "Whitemane's Chapeau", slot = "Head", pct = 20, source = "High Inquisitor Whitemane, Scarlet Monastery" } } },
+		{ place = "Molten Core", gain = 90, items = { { id = 16808, name = "Felheart Horns", slot = "Head", pct = 60, source = "Garr, Molten Core" } } } } end })
+	mock("DropPalAPI", { DroppedBy = function(id) return id == 7720 and { { npc = 1, pct = 30 } } or {} end })
+	local went
+	mock("ResellPalAPI", { Flips = function() return { { id = 2589, profit = 50000, cost = 100000, conf = 0.8 } } end, farmVersion = 1,
+		Farms = function() return { { name = "Thistlefur", itemName = "Thick Leather", item = 4304, where = "Ashenvale", goldPerHour = 300000, mapID = 1440, x = 0.4, y = 0.5, key = "k" } } end,
+		GoFarm = function(e) went = e.key; return true end })
+	locks[1] = { "Molten Core", 3 * 86400 + 7200 }
+	all = PS.All()
+	ok(math.abs(find(all, "dungeon:Scarlet Monastery").gear - 6) < 1e-6, "Tonight: gear x drop chance")
+	local ti = find(all, "turnins")
+	ok(ti and ti.tasks[1].text == "Wharfmaster Dizzywig (The Barrens): turn in Stolen Booty; accept Ziz Fizziks, Southsea Freebooters +1 more" and not ti.tasks[1].questID,
+		"Tonight: turn-in stops name their quests: " .. tostring(ti and ti.tasks[1].text))
+	-- the turn-in lines on the list follow the route as it changes
+	PL.ToNotePal({ steps = { ti } })
+	local function planTexts()
+		local t = {} for _, it in ipairs(NotePalDB.items) do if it.source == "Plan" and it.key:find("^turnins:") then t[#t + 1] = it.text end end
+		return t
+	end
+	ok(#planTexts() == 1, "Tonight: turn-in line on the list")
+	local oldQP = QuestPalAPI
+	mock("QuestPalAPI", { TurnInRoute = function() return { seconds = 120, stops = {
+		{ name = "Gazlowe", zone = "The Barrens", mapID = 1413, x = 62, y = 36, turnIn = 1, turnInIDs = { 890 }, turnInNames = { "The Missing Shipment" } },
+		{ name = "Wharfmaster Dizzywig", zone = "The Barrens", mapID = 1413, x = 63, y = 38, turnIn = 1, turnInIDs = { 888 }, turnInNames = { "Stolen Booty" } } } } end,
+		DungeonQuests = oldQP.DungeonQuests })
+	ok(PL.RefreshTurnIns(), "Tonight: refresh runs when turn-in lines are on the list")
+	local tt = planTexts()
+	ok(#tt == 2 and tt[1]:find("^Gazlowe") and tt[2]:find("^Wharfmaster"), "Tonight: turn-in lines re-sorted: " .. table.concat(tt, " / "))
+	local subRows = 0
+	for _, it in ipairs(NotePalDB.items) do if it.source == "Plan" and it.key:find("^turnins:") and (it.kind == "quest" or it.questID) then subRows = subRows + 1 end end
+	ok(subRows == 0, "Tonight: turn-in lines stay one line (no quest objectives under them)")
+	NotePalAPI.Clear("Plan")
+	ok(not PL.RefreshTurnIns(), "Tonight: nothing on the list, nothing refreshed")
+	mock("QuestPalAPI", oldQP)
+	ok(find(all, "raid:Molten Core").locked:find("3d 2h"), "Tonight: locked raid with reset time")
+	plan = PL.Make("gold", 120)
+	ok(PL.RouteTo(plan.steps[#plan.steps]) and went == "k", "Tonight: clicking the farm goes through ResellPal's Farm tab")
+	ok(plan.steps[1].kind == "flips" and plan.steps[#plan.steps].kind == "farm" and plan.minutes >= 100 and plan.minutes <= 120, "Tonight: gold plan, AH first, farm fills the time")
+	-- the tab itself
+	local pnl = PT.Panel()
+	ok(pnl ~= nil, "Tonight tab built")
+	pnl.IsVisible = function() return true end
+	pnl.GetWidth = function() return 340 end
+	pnl.GetHeight = function() return 260 end
+	NotePalDB.plan = { goal = "gold", minutes = 120 }
+	PT.Refresh()
+	local p2 = PT.Plan()
+	ok(p2 and #p2.steps > 0, "Tonight tab made a plan")
+	local before = #NotePalDB.items
+	local n = PL.ToNotePal(p2)
+	local mine = 0
+	for _, it in ipairs(NotePalDB.items) do if it.source == "Plan" and it.group == "Tonight's plan" then mine = mine + 1 end end
+	ok(n > 0 and mine == n, "Add to list: " .. n .. " tasks under Tonight's plan")
+	PL.ToNotePal(p2)
+	mine = 0
+	for _, it in ipairs(NotePalDB.items) do if it.source == "Plan" then mine = mine + 1 end end
+	ok(mine == n, "adding again replaces the old plan")
+	NotePalAPI.Clear("Plan")
+	ok(#NotePalDB.items == before, "plan tasks can be cleared")
+	-- a broken Pal is skipped
+	mock("WarlockPalAPI", { Places = function() error("boom") end })
+	ok(PL.Make("mix", 60) ~= nil, "Tonight: a broken Pal API is skipped")
+	for name, v in pairs(saved) do _G[name] = v or nil end
+end
 io.write(("%d passed, %d failed\n"):format(passes, fails))
 for _, l in ipairs(PRINTS) do io.write("print: " .. l .. "\n") end
 

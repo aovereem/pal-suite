@@ -1,0 +1,169 @@
+# build 1.60.1.71427: ItemSet + ItemSetSpell + Spell (bonus descriptions, $-tokens unresolved)
+# set	id	name	pieces
+# bonus	set id	threshold	spell id	description
+set	1954	Heretic Raiment	240141,240143,240144,240142,240139,240145,240140,240138
+bonus	1954	2	1227175	Your Shadow and Fire non-periodic critical strikes cause the target to Burn for $s1% of the damage they deal over $1227177d.
+bonus	1954	4	1227186	Your Shadow Bolt, Haunt, Chaos Bolt, Shadow Cleave, and Soul Fire deal $s1% more damage to targets afflicted with your Corruption.
+bonus	1954	6	1227196	Your periodic critical strikes grant $1227200s1% spellcasting haste for $1227200d, and your Backdraft grants an additional $s2% spellcasting haste.
+set	1953	Heretic Stitchings	240148,240150,240151,240149,240153,240152,240147,240146
+bonus	1953	2	1227214	Your Shadow Cleave now applies your Corruption Rank 7 to every target it hits but its duration is only $1223963d.
+bonus	1953	4	1227204	You heal for $s1% of all damage done by your Corruption. This healing is increased to $s2% if the target is also afflicted with your Drain Life.
+bonus	1953	6	1227228	Your Infernal Armor now also increases all magical damage you deal by $440882s1% and lasts an additional ${$m1/1000} sec.
+set	529	Plagueheart Raiment	22510,22511,22506,22509,22505,22504,22508,22507,23063
+bonus	529	2	28831	Your Shadow Bolts now have a chance to heal you for $28839s1.
+bonus	529	4	28829	Increases damage caused by your Corruption by $s1%.
+bonus	529	6	28746	Your spell critical hits generate $s1% less threat.  In addition, Corruption, Immolate, Curse of Agony, and Siphon Life generate $s2% less threat.
+bonus	529	8	28830	Reduces health cost of your Life Tap by $s1%.
+set	499	Doomcaller's Attire	21337,21338,21335,21334,21336
+bonus	499	3	26116	$s1% increased damage on your Immolate spell.
+bonus	499	5	26117	Reduces the mana cost of Shadow Bolt by $s1%.
+set	481	Demoniac's Threads	19605,19957,19848,19849,20033
+bonus	481	2	9417	Increases damage and healing done by magical spells and effects by up to $s1.
+bonus	481	3	24486	Increases the damage of Corruption by $s1%.
+bonus	481	5	24487	Decreases the cooldown of Death Coil by $s1%.
+set	500	Implements of Unspoken Names	21416,21417,21418
+bonus	500	3	26118	$s1% increased damage from your summoned pets' melee attacks and damage spells.
+set	536	Regalia of Undead Cleansing	23091,23084,23085
+bonus	536	3	29068	Increases your damage against undead by $s1%.
+set	421	Bloodvine Garb	19682,19683,19684
+bonus	421	3	18382	Improves your chance to get a critical strike with spells by ${$s1}.1%.
+set	520	Ironweave Battlesuit	22306,22311,22313,22302,22304,22305,22303,22301
+bonus	520	2	14803	+$s1 Armor.
+bonus	520	3	26283	Decreases the magical resistances of your spell targets by $s1.
+bonus	520	4	27733	Reduces the hit chance of Silence and Interrupt effects against you by $s1%.
+bonus	520	5	14047	Increases damage and healing done by magical spells and effects by up to $s1.
+bonus	520	6	1302374	The Ironweave hardens under duress, reducing damage taken while Stunned by $s1%.
+set	518	Deathmist Raiment	22070,22071,22072,22073,22074,22075,22076,22077
+bonus	518	2	18679	+$s1 All Resistances.
+bonus	518	4	27780	When struck in combat has a $h% chance of causing the attacker to flee in terror for $21330d. Can only occur once every $proccooldown sec.
+bonus	518	6	14047	Increases damage and healing done by magical spells and effects by up to $s1.
+bonus	518	8	14803	+$s1 Armor.
+set	1681	Deathmist Raiment	226927,226928,226926,226925,226924,226923,226922,226921
+bonus	1681	2	18679	+$s1 All Resistances.
+bonus	1681	3	18378	Restores $s1 mana per 5 sec.
+bonus	1681	4	450585	Your spellcasts have a $h% chance to heal you for $450583s1.
+bonus	1681	5	27780	When struck in combat has a $h% chance of causing the attacker to flee in terror for $21330d. Can only occur once every $proccooldown sec.
+bonus	1681	6	14047	Increases damage and healing done by magical spells and effects by up to $s1.
+set	183	Dreadmist Raiment	16702,16703,16699,16701,16700,16704,16698,16705
+bonus	183	2	18679	+$s1 All Resistances.
+bonus	183	3	9346	Increases damage and healing done by magical spells and effects by up to $s1.
+bonus	183	4	27780	When struck in combat has a $h% chance of causing the attacker to flee in terror for $21330d. Can only occur once every $proccooldown sec.
+bonus	183	5	450585	Your spellcasts have a $h% chance to heal you for $450583s1.
+bonus	183	6	18378	Restores $s1 mana per 5 sec.
+set	122	Necropile Raiment	14631,14629,14632,14633,14626
+bonus	122	2	1299734	Improves your chance to hit by ${$s1/10}.1%.
+bonus	122	3	1299737	Harmful spell casts have a chance to steal $1299735s1 life from the target enemy.
+bonus	122	4	18676	+$s1 All Resistances.
+bonus	122	5	14047	Increases damage and healing done by magical spells and effects by up to $s1.
+set	81	The Postmaster	13390,13388,13391,13392,13389
+bonus	81	2	1302376	Increases run speed by $s1%.
+bonus	81	3	14047	Increases damage and healing done by magical spells and effects by up to $s1.
+bonus	81	4	1302380	Falling below $s1% health grants Return to Sender, reflecting the next spell cast on you within $1302378d. Can only occur once every ${$proccooldown/60} min.
+bonus	81	5	432639	Improves your chance to hit by ${$s1}.1%.
+set	2100	Demonheart Raiment	280887,280882,280883,280888,280886,280889
+bonus	2100	2	1300966	Improves your chance to hit by ${$s1}.1%.
+bonus	2100	3	1301068	Reduces the cast time of your Banish spell by ${$m1/-1000}.1 sec.
+bonus	2100	4	1301094	Increases damage done by your spells and effects by up to $s1 when fighting Demons.
+bonus	2100	4	1335846	Increases damage and healing done by magical spells and effects by up to $s1.
+bonus	2100	5	1301715	Your Life Tap generates $s1% more Mana at no additional Health cost.
+set	1972	Stormcloth Regalia	10010,10011,10020,10032,10038,10039
+bonus	1972	3	1258496	+$s1 Spirit.
+bonus	1972	6	1258494	Increases healing done by spells and effects by up to $s1 and damage done by spells and effects by up to $s2.
+set	2134	Violet Sorcerer's Vestments	273051,286988,286987,286989,273044
+bonus	2134	2	1324311	+$s1 Arcane Resistance.
+bonus	2134	3	1324312	+$s1 Spirit.
+bonus	2134	4	1324318	Chance on damaging spell to allow $1324315s1% of your Mana regeneration to continue while casting for $1324315d. This Mana Regeneration is doubled in Strongholds and Cities.
+bonus	2134	5	1324323	Chance on damaging spell to summon an Arcane elemental to aid you in combat.
+set	2133	Rotmender's Raiment	286978,286980,271207,271214,286979
+bonus	2133	2	14668	+$s1 Shadow Resistance.
+bonus	2133	3	9106	+$s1 Intellect.
+bonus	2133	4	1321560	When your Mana falls below $s1%, restore $1321558o1 Mana over $1321558d. Restores twice as much Mana in Haunted and Wasteland areas. May only occur once every ${$proccooldown/60} min.
+bonus	2133	5	1321587	Grants your healing spells a chance to heal for an additional $1321586s1 Health every $1321586t1 sec for $1321586d.
+set	2139	Felheart Raiment	288831,288832,288833,288834,288835,288836,288837,288838
+bonus	2139	3	23554	Health or Mana gained from Drain Life and Drain Mana increased by $s1%.
+bonus	2139	5	21741	Your pet gains $21740s1 stamina and $21740s2 spell resistance against all schools of magic.
+bonus	2139	8	23553	Mana cost of Shadow spells reduced by $s1%.
+set	391	Warlord's Threads	272560,272556,272554,272561,272558,272559
+bonus	391	2	14467	+$s1 Stamina.
+bonus	391	3	23047	Reduces the casting time of your Immolate spell by 0.2  sec.
+bonus	391	6	14047	Increases damage and healing done by magical spells and effects by up to $s1.
+set	1734	Warlord's Threads	231591,231592,231590,231588,231589,231593
+bonus	1734	2	14467	+$s1 Stamina.
+bonus	1734	3	23047	Reduces the casting time of your Immolate spell by 0.2  sec.
+bonus	1734	6	14047	Increases damage and healing done by magical spells and effects by up to $s1.
+set	345	Champion's Threads	272643,272549,272630,272552,272553,272548
+bonus	345	2	14047	Increases damage and healing done by magical spells and effects by up to $s1.
+bonus	345	4	23047	Reduces the casting time of your Immolate spell by 0.2  sec.
+bonus	345	6	14467	+$s1 Stamina.
+set	1760	Champion's Threads	227099,227098,227090,227092,227097,227094
+bonus	1760	2	14047	Increases damage and healing done by magical spells and effects by up to $s1.
+bonus	1760	4	23047	Reduces the casting time of your Immolate spell by 0.2  sec.
+bonus	1760	6	14467	+$s1 Stamina.
+set	541	Champion's Dreadgear	22865,22855,23255,23256,22881,22884
+bonus	541	2	14047	Increases damage and healing done by magical spells and effects by up to $s1.
+bonus	541	4	23047	Reduces the casting time of your Immolate spell by 0.2  sec.
+bonus	541	6	14467	+$s1 Stamina.
+set	1633	Blood Guard's Dreadweave	220907,220905,220909,220908,220906,220904
+bonus	1633	3	14462	+$s1 Stamina.
+bonus	1633	6	9346	Increases damage and healing done by magical spells and effects by up to $s1.
+set	485	The Defiler's Intent	20176,20159,20163
+bonus	485	2	7503	+$s1 Stamina.
+bonus	485	3	18384	Improves your chance to get a critical strike with spells by ${$s1}.1%.
+# effect	spell id	effects (e<effect>a<aura>m<misc>=<base points>)
+effect	1227175	e6a4m0=25
+effect	1227186	e6a4m0=30
+effect	1227196	e6a42m0=20 e6a4m0=12
+effect	1227214	e6a4m0=5
+effect	1227204	e6a4m0=10 e6a4m0=100
+effect	1227228	e6a107m1=10000 e6a109m0=100
+effect	28831	e6a109m0=100
+effect	28829	e6a108m22=12
+effect	28746	e6a572m126=-25 e6a108m2=-25
+effect	28830	e6a108m14=-12
+effect	26116	e6a108m8=5
+effect	26117	e6a108m14=-15
+effect	9417	e6a13m126=12 e6a135m126=12
+effect	24486	e6a108m22=2
+effect	24487	e6a108m11=-15
+effect	26118	e6a108m0=5 e6a107m8=5
+effect	29068	e6a168m32=2
+effect	18382	e6a57m0=2
+effect	14803	e6a674m1=200
+effect	26283	e6a123m124=-5
+effect	27733	e6a117m26=10 e6a117m9=10
+effect	14047	e6a13m126=23 e6a135m126=23
+effect	1302374	e6a255m12=15
+effect	18679	e6a22m126=8
+effect	27780	e6a42m0=1
+effect	18378	e6a85m0=8
+effect	450585	e6a42m0=300
+effect	9346	e6a13m126=18 e6a135m126=18
+effect	1299734	e6a189m224=5
+effect	1299737	e6a42m0=0
+effect	18676	e6a22m126=5
+effect	1302376	e6a31m0=8
+effect	1302380	e6a42m0=25
+effect	432639	e6a54m0=1 e6a55m0=1
+effect	1300966	e6a54m0=1 e6a55m0=1
+effect	1301068	e6a107m10=-1500
+effect	1301094	e6a59m4=21
+effect	1335846	e6a13m126=14 e6a135m126=14
+effect	1301715	e6a4m0=20
+effect	1258496	e6a29m4=10
+effect	1258494	e6a135m126=22 e6a13m126=8
+effect	1324311	e6a22m64=5
+effect	1324312	e6a29m4=10
+effect	1324318	e6a42m0=1
+effect	1324323	e6a42m0=1
+effect	14668	e6a22m32=5
+effect	9106	e6a29m3=10
+effect	1321560	e6a42m0=15
+effect	1321587	e6a42m0=100
+effect	23554	e6a108m27=15
+effect	21741	e6a23m0=0
+effect	23553	e6a72m32=-15
+effect	14467	e6a29m2=20
+effect	23047	e6a107m10=-200 e6a107m21=-200
+effect	14462	e6a29m2=15
+effect	7503	e6a29m2=5
+effect	18384	e6a57m0=1

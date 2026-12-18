@@ -434,6 +434,18 @@ C.Tokens = Tokens
 local function LogText(id)
 	if textCache[id] then return textCache[id] end
 	local desc, obj, money
+	-- the game can give it by log position without selecting anything
+	pcall(function()
+		local i = C_QuestLog and C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(id)
+		if i and i > 0 and GetQuestLogQuestText then desc, obj = GetQuestLogQuestText(i) end
+	end)
+	if (type(desc) == "string" and desc ~= "") or (type(obj) == "string" and obj ~= "") then
+		local t = { desc = Tokens(desc), obj = Tokens(obj), money = 0 }
+		textCache[id] = t
+		return t
+	end
+	-- selecting a quest touches the game's quest log: never in combat
+	if U.InCombat() then return nil end
 	pcall(function()
 		if C_QuestLog and C_QuestLog.SetSelectedQuest and C_QuestLog.GetSelectedQuest then
 			local was = C_QuestLog.GetSelectedQuest()
@@ -516,10 +528,12 @@ function C.CanShare(id)
 end
 
 function C.Share(id)
+	if U.InCombat() then return false end
 	return WithSelected(id, function() QuestLogPushQuest() end)
 end
 
 function C.Abandon(id)
+	if U.InCombat() then return false end
 	return WithSelected(id, function()
 		if C_QuestLog and C_QuestLog.SetAbandonQuest then
 			C_QuestLog.SetAbandonQuest(); C_QuestLog.AbandonQuest()
@@ -527,4 +541,67 @@ function C.Abandon(id)
 			SetAbandonQuest(); AbandonQuest()
 		end
 	end)
+end
+
+-- A chat link for a quest (Shift+click), like the game's quest log makes.
+function C.Link(id)
+	local link
+	if GetQuestLink then
+		local ok, l = pcall(GetQuestLink, id)
+		if ok and type(l) == "string" and l ~= "" then link = l end
+	end
+	if not link then
+		local q = C.Get(id)
+		if not q then return nil end
+		local lvl = q.level and q.level > 0 and q.level or (UnitLevel and UnitLevel("player")) or 1
+		link = ("|cffffff00|Hquest:%d:%d|h[%s]|h|r"):format(id, lvl, q.name)
+	end
+	return link
+end
+
+-- Shift+click (the game's chat-link click): put the quest link in chat.
+-- True if it did.
+function C.LinkToChat(id)
+	if not (id and IsModifiedClick and IsModifiedClick("CHATLINK")) then return false end
+	local link = C.Link(id)
+	if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+	return true
+end
+
+-- How full the quest log is: count, the game's limit (Forever: 40).
+function C.LogCount()
+	local n = #C.ScanLog()
+	local max
+	if C_QuestLog and C_QuestLog.GetMaxNumQuestsCanAccept then
+		local ok, m = pcall(C_QuestLog.GetMaxNumQuestsCanAccept); if ok and type(m) == "number" and m > 0 then max = m end
+	end
+	if not max and C_QuestLog and C_QuestLog.GetMaxNumQuests then
+		local ok, m = pcall(C_QuestLog.GetMaxNumQuests); if ok and type(m) == "number" and m > 0 then max = m end
+	end
+	max = max or rawget(_G, "MAX_QUESTS") or 40
+	return n, max
+end
+
+-- "Your quest log 23/40", orange near full, red when full.
+function C.LogCountText()
+	local n, max = C.LogCount()
+	local col = n >= max and "|cffff5555" or n >= max - 3 and "|cffffaa33" or "|cffcccccc"
+	local tail = n >= max and " (full)" or ""
+	return ("Your quest log %s%d/%d%s|r"):format(col, n, max, tail)
+end
+
+-- What kind of quest: "class" (only for your class), "dungeon", "raid" or "normal".
+local CLASS_SORTS = { [-61] = true, [-81] = true, [-82] = true, [-141] = true, [-161] = true, [-162] = true,
+	[-261] = true, [-262] = true, [-263] = true, [-372] = true }
+function C.Kind(id)
+	local q = C.Get(id)
+	if not q then return "normal" end
+	if q.classes ~= 0 or CLASS_SORTS[q.zoneSort] then return "class" end
+	if q.raid then return "raid" end
+	if q.dungeon then return "dungeon" end
+	return "normal"
+end
+function C.ClassGroup()
+	local class = UnitClass and UnitClass("player")
+	return (class and class ~= "") and (class .. " quests") or "Class quests"
 end

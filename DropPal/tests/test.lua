@@ -166,6 +166,62 @@ ok(W.title:GetText() == "Hogger" and n.spells[1].id == 6730, "follows target, fo
 issecretvalue = function(v) return v == "Hogger" end
 fire("PLAYER_TARGET_CHANGED")
 ok(n.empty:IsShown() and n.empty.title:GetText():find("hides"), "hidden creature explained")
+-- in a dungeon: offer the creatures that fit, pick one
+local function listHas(text)
+	for _, r in ipairs(W.list.rows) do if r:IsShown() and r.text:GetText() and r.text:GetText():find(text, 1, true) then return r end end
+end
+GetInstanceInfo = function() return "Blackrock Depths", "party" end
+UnitClassification = function() return "elite" end
+UnitLevel = function() return 57 end
+UnitCreatureType = function() return "Humanoid" end
+issecretvalue = function(v) return v == "Hogger" end
+NS.Window.SetEncounter(nil)
+fire("PLAYER_TARGET_CHANGED")
+local cands = NS.Window.Candidates("target")
+local names = {}
+for _, d in ipairs(cands) do names[d.name] = true end
+ok(names["General Angerforge"] and names["Ambassador Flamelash"] and not names["Lord Roccor"] and not names["Anvilrage Overseer"], "dungeon creatures that fit level/rank/type")
+ok(n.empty:IsShown() and n.empty.text and true, "hidden: asks to pick")
+local row = listHas("General Angerforge")
+ok(row ~= nil and listHas("Who is it?") ~= nil, "pick list on the left")
+row.scripts.OnClick(row)
+ok(W.title:GetText() == "General Angerforge" and W.sub:GetText():find("you picked it"), "picking opens its page")
+-- one boss fight going on: straight to it
+NS.Window.SetEncounter("General Angerforge")
+fire("PLAYER_TARGET_CHANGED")
+ok(W.title:GetText() == "General Angerforge" and W.sub:GetText():find("fighting"), "boss fight guessed")
+NS.Window.SetEncounter(nil)
+UnitLevel = function() return 51 end
+UnitCreatureType = function() return "Elemental" end
+UnitClassification = function() return "rareelite" end
+fire("PLAYER_TARGET_CHANGED")
+ok(W.title:GetText() == "Lord Roccor" and W.sub:GetText():find("only one"), "only match guessed")
+-- Stratholme: 20+ elites fit, the model's display picks the one
+GetInstanceInfo = function() return "Stratholme", "party" end
+UnitLevel = function() return 59 end
+UnitClassification = function() return "elite" end
+UnitCreatureType = function() return "Undead" end
+local P = NS.Window.Probe()
+P.GetDisplayInfo = function() return 414 end
+P.GetModelFileID = function() return 123456 end
+fire("PLAYER_TARGET_CHANGED")
+ok(W.title:GetText() == "Fleshflayer Ghoul" and W.sub:GetText():find("look"), "known by its look: " .. tostring(W.title:GetText()))
+ok(DropPalDB.probe and DropPalDB.probe.display == 414, "probe recorded")
+-- look not readable: the list stays; picking remembers the model file
+P.GetDisplayInfo = function() return nil end
+P.GetModelFileID = function() return 777 end
+fire("PLAYER_TARGET_CHANGED")
+ok(W.title:GetText() == "?", "unreadable look: still asks")
+NS.Window.Pick(10463)
+P.GetModelFileID = function() return 777 end
+fire("PLAYER_TARGET_CHANGED")
+ok(W.title:GetText() == "Shrieking Banshee" and W.sub:GetText():find("before"), "remembered pick by model")
+P.GetDisplayInfo = function() return nil end
+P.GetModelFileID = function() return nil end
+GetInstanceInfo = function() return "Elwynn Forest", "none" end
+UnitLevel = function() return 1 end
+UnitClassification = function() return "normal" end
+UnitCreatureType = function() return nil end
 issecretvalue = nil
 DropPalMinimapButton.scripts.OnClick(DropPalMinimapButton, "LeftButton")
 ok(not W:IsShown(), "second click closes")
@@ -210,6 +266,118 @@ ok(W.title:GetText() == "Baron Rivendare", "boss page")
 ok(DropPalAPI.ShowEnemy("Grand Crusader Dathrohan / Balnazzar") == true, "a two-name map label still finds the boss")
 ok(DropPalAPI.ShowEnemy("Nobody Made This Up") == false, "an unknown name says so")
 ok(DropPalAPI.ShowItem(11515) == true and W.item:IsShown(), "DropPalAPI.ShowItem opens an item page")
+do
+	local list = DropPalAPI.DroppedBy(6889)
+	local sw
+	for _, e in ipairs(list) do if e.npc == 2971 then sw = e end end
+	ok(DropPalAPI.version >= 3 and #list >= 3 and sw and sw.pct > 50 and sw.name == "Taloned Swoop" and list[1].pct >= list[#list].pct, "DroppedBy: Small Egg droppers, best first, with names")
+	ok(DropPalAPI.FindItem("small eggs") == 6889 and DropPalAPI.FindItem("SMALL EGG") == 6889 and DropPalAPI.FindItem("zzz") == nil, "FindItem by name, any case, plural")
+end
+do -- (5) a dungeon's creatures for GroupPal's run coach
+	local d = DropPalAPI.Dungeon("Stratholme")
+	local baron
+	for _, c in ipairs(d or {}) do if c.name == "Baron Rivendare" then baron = c end end
+	ok(DropPalAPI.version >= 5 and d and #d > 20 and baron and baron.named and #baron.drops > 0, "Dungeon: Stratholme creatures incl. the Baron " .. tostring(d and #d))
+	local spells = 0
+	for _, c in ipairs(d or {}) do spells = spells + #c.spells end
+	ok(spells > 0, "Dungeon: abilities named " .. spells)
+	ok(DropPalAPI.Dungeon("Nowhere Land") == nil and DropPalAPI.Dungeon() == nil, "unknown dungeon / not in one gives nil")
+end
+do -- (6) Forever's own dungeons (item IDs + chances only; names come from the game)
+	local d = DropPalAPI.Dungeon("City of Dalaran")
+	local anomaly, atrexis
+	for _, c in ipairs(d or {}) do
+		if c.name == "Arcane Anomaly" then anomaly = c end
+		if c.name == "Atrexis the Grave Knight" then atrexis = c end
+	end
+	ok(DropPalAPI.version >= 6 and anomaly and #anomaly.drops == 3 and anomaly.drops[1].pct > 30, "Forever: Dalaran boss with real chances")
+	ok(atrexis and #atrexis.drops == 3 and atrexis.drops[1].pct < 0, "Forever: chance unknown kept as -1")
+	ok(DropPalAPI.Dungeon("Hall of Thanes") ~= nil and DropPalAPI.Dungeon("Hall of Thanes").name == "The Hall of Thanes", "Forever: other spelling of a dungeon's name")
+	local saved = GetInstanceInfo
+	GetInstanceInfo = function() return "Some Secret Name", "party", 1, "", 5, 0, false, 3065 end
+	local here = DropPalAPI.Dungeon()
+	ok(here and here.name == "The Hall of Thanes", "Forever: dungeon you're in found by map id")
+	GetInstanceInfo = saved
+	ok(NS.Enemy.Pct(-1) == "unknown" and NS.Tooltip.Pct(-1) == "chance unknown", "unknown chance reads as words, not -1%")
+	local list = NS.Tooltip.Sources(273031)
+	ok(list and #list == 1 and list[1].id == 245999 and math.abs(list[1].pct - 33.2) < 0.01, "item tooltip: new Dalaran item has its boss, once")
+	ok(select(2, NS.Tooltip.Describe(list[1])):find("City of Dalaran", 1, true), "item tooltip: says which dungeon")
+	local l2 = NS.Tooltip.Sources(271201)
+	ok(l2 and l2[1] and l2[1].pct < 0 and NS.Tooltip.Describe(l2[1]) == "Witherfang", "item tooltip: unknown-chance boss drop")
+	local total = NS.Enemy.Value(NS.Enemy.Get(247126))
+	ok(total == 0, "gold per kill ignores unknown chances")
+	local named = 0
+	for _ in pairs(NS.foreverZones) do named = named + 1 end
+	ok(named == 11, "11 Forever dungeons and raids by map id")
+end
+do -- (7) loot counts pooled with the guild; boss loot in a dungeon tied to the fight that just ended
+	function GetNormalizedRealmName() return "Forever" end
+	function IsInGuild() return true end
+	function GetGuildInfo() return "Pals" end
+	local roster = { "Me-Forever", "Grukk-Forever" }
+	function GetNumGuildMembers() return #roster end
+	function GetGuildRosterInfo(i) return roster[i], "", 0, 60, "", "", "", "", true, 0, "WARRIOR" end
+	NS.Kit.Comm.UpdateRoster()
+	local GL, GS = NS.GuildLoot, NS.Kit.GuildShare
+	ok(GL.share ~= nil, "guild share set up at load")
+	local saved, savedSrc = GetInstanceInfo, GetLootSourceInfo
+	GetInstanceInfo = function() return "Hall of Thanes", "party", 1, "", 5, 0, false, 3065 end
+	T.events.ENCOUNTER_END.scripts.OnEvent(nil, "ENCOUNTER_END", 9, "Magmatus", 1, 5, 1)
+	ok(NS.Enemy.boss and NS.Enemy.boss.id == 261316, "boss fight's name -> Magmatus")
+	function GetLootSourceInfo() return nil end -- the game hides the corpse
+	function GetNumLootItems() return 2 end
+	local links = { 270230, 271095 }
+	function GetLootSlotLink(i) return "|cff0070dd|Hitem:" .. links[i] .. "::::|h[x]|h|r" end
+	function GetLootSlotInfo() return 134400, "x", 1 end
+	T.events.LOOT_OPENED.scripts.OnEvent(nil, "LOOT_OPENED")
+	T.events.LOOT_OPENED.scripts.OnEvent(nil, "LOOT_OPENED") -- a later window (trash): not the boss's
+	local rec = DropPalDB.looted[261316]
+	ok(rec and rec.k == 1 and rec.i[270230] == 1 and rec.i[271095] == 1, "boss kill and its loot counted once")
+	local p = GL.Parse(GL.Serialize())
+	ok(p[261316] and p[261316].k == 1 and p[261316].i[271095] == 1, "what you share reads back the same")
+	ok(not GL.Serialize():find(GS.Enc(7118), 1, true), "classic creatures (known chances) aren't shared")
+	local d = NS.Enemy.Get(261316)
+	local before
+	for _, dr in ipairs(d.drops) do if dr.id == 270230 then before = dr.pct end end
+	ok(before and before < 0, "your one kill alone: still chance unknown")
+	-- Grukk's DropPal shares 12 kills
+	local E = GS.Enc
+	GL.share:Store("Grukk-Forever", E(261316) .. ":" .. E(12) .. ":" .. E(270230) .. "=" .. E(3) .. "," .. E(299999) .. "=" .. E(6), "h1", "2.7.0")
+	d = NS.Enemy.Get(261316)
+	local hood, extra
+	for _, dr in ipairs(d.drops) do
+		if dr.id == 270230 then hood = dr end
+		if dr.id == 299999 then extra = dr end
+	end
+	ok(hood and hood.guild == 13 and math.abs(hood.pct - 4 / 13 * 100) < 0.01, "guild chance: 4 of 13 kills " .. tostring(hood and hood.pct))
+	ok(extra and math.abs(extra.pct - 6 / 13 * 100) < 0.01, "an item only guildies saw is added")
+	local src
+	for _, s in ipairs(NS.Tooltip.Sources(270230)) do if s.id == 261316 then src = s end end
+	ok(src and src.guild and src.seen == 13 and NS.Tooltip.Seen(src) == "13 guild kills", "item tooltip uses the guild chance")
+	local ad = DropPalAPI.Dungeon("Hall of Thanes")
+	local mg
+	for _, c in ipairs(ad) do if c.id == 261316 then mg = c end end
+	local mp
+	for _, dr in ipairs(mg and mg.drops or {}) do if dr.id == 270230 then mp = dr.pct end end
+	ok(mp and mp > 30, "run coach (DropPalAPI.Dungeon) gets it too")
+	DropPalDB.settings.guildShare = false
+	ok(GL.share.cfg.enabled() == false, "switch off: you stop sending")
+	DropPalDB.settings.guildShare = true
+	GetInstanceInfo, GetLootSourceInfo = saved, savedSrc
+end
+do -- (4) a boss's short card for MapPal's dungeon map
+	local b = DropPalAPI.Boss("Baron Rivendare")
+	ok(DropPalAPI.version >= 4 and b and b.name == "Baron Rivendare" and #b.drops > 0 and #b.drops <= 8, "Boss card: Rivendare, up to 8 drops " .. tostring(b and #b.drops))
+	local sorted, white = true, false
+	for i, it in ipairs(b and b.drops or {}) do
+		if it.quality and it.quality < 2 then white = true end
+		local p = b.drops[i - 1]
+		if p and (p.quality or 2) == (it.quality or 2) and p.pct < it.pct then sorted = false end
+	end
+	ok(sorted and not white, "no grey/white loot, best chance first within a quality")
+	ok(b and #b.spells <= 6 and (#b.spells == 0 or b.spells[1].name), "abilities named, at most 6")
+	ok(DropPalAPI.Boss("Grand Crusader Dathrohan / Balnazzar") ~= nil and DropPalAPI.Boss("Nobody Made This Up") == nil, "two-name labels found; unknown gives nil")
+end
 DropPalEnemyFrame:Hide()
 out(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 

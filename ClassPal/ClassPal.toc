@@ -1,0 +1,29 @@
+## Interface: 16001
+## Title: ClassPal
+## Category: Pals
+## Notes: Gear and leveling help for every class. A character sheet with the best pick beside every slot, a best-in-slot list for your class and spec at your level with set bonuses, your own stat tuning per character, item scores on gear tooltips, what to train now and next, spell books and class quests. Works alone; NotePal adds training and gear to your to-do list, and GroupPal, MapPal and NotePal show your upgrades per dungeon.
+## Version: 0.4.2
+## OptionalDeps: NotePal
+## IconTexture: Interface\Icons\INV_Helmet_03
+## SavedVariables: ClassPalDB
+## SavedVariablesPerCharacter: ClassPalCharDB
+## AddonCompartmentFunc: ClassPal_OnAddonCompartmentClick
+
+PalKit.lua
+Core.lua
+Weights.lua
+Tuning.lua
+Items.lua
+QuestReq.lua
+Trainer.lua
+Sets.lua
+Gear.lua
+Plan.lua
+Api.lua
+ToNotePal.lua
+Leveling.lua
+Tooltip.lua
+Window.lua
+Sheet.lua
+SheetTabs.lua
+Minimap.lua

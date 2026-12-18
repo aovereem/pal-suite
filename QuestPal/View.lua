@@ -131,8 +131,9 @@ local function ItemButton(parent)
 	return b
 end
 
-local function Row(content)
+local function Row(content, view)
 	local r = CreateFrame("Frame", nil, content)
+	r.view = view
 	r:SetHeight(ROW_H)
 	r.bg = r:CreateTexture(nil, "BACKGROUND")
 	r.bg:SetAllPoints()
@@ -147,6 +148,18 @@ local function Row(content)
 	r.reward:SetWordWrap(false)
 	r.items = {}
 	r:EnableMouse(true)
+	r:SetScript("OnMouseUp", function(self)
+		if not self.questID then return end
+		if ns.Cards.SaveKeys() then U.Guard("NotePal", ns.Cards.ToNotePal, self.questID) return end
+		if C.LinkToChat(self.questID) then return end
+		-- plain click: show this quest of the chain (its objective, places, text)
+		local v = self.view
+		if type(v) == "table" and v.questID ~= self.questID then
+			local id = self.questID
+			U.Guard("the quest", v.SetQuest, v, id)
+			if type(v.onSelect) == "function" then U.Guard("the quest list", v.onSelect, id) end
+		end
+	end)
 	r:SetScript("OnEnter", function(self)
 		local q = C.Get(self.questID)
 		if not q then return end
@@ -154,6 +167,7 @@ local function Row(content)
 		GameTooltip:SetText(q.name, 1, 0.82, 0)
 		GameTooltip:AddLine(("Level %s quest, requires level %s"):format(q.level or "?", q.minLevel or "?"), 1, 1, 1)
 		GameTooltip:AddLine(V.StatusText(q.id), 1, 1, 1, true)
+		if self.view and self.view.questID ~= q.id then GameTooltip:AddLine("Click: show this quest", 0.6, 0.8, 1) end
 		if q.breadcrumb then GameTooltip:AddLine("Optional: this quest only sends you to the next one.", 0.6, 0.8, 1, true) end
 		if q.repeatable then GameTooltip:AddLine("Repeatable.", 0.6, 0.8, 1) end
 		local s = C.Summary(q.id)
@@ -242,12 +256,16 @@ local function SpotButton(v, i)
 	b:SetScript("OnClick", function(self)
 		local sp = self.spot
 		if not sp then return end
+		if ns.Cards.SaveKeys() then
+			if v.questID then U.Guard("NotePal", ns.Cards.ToNotePal, v.questID, sp) end
+			return
+		end
 		if IsAltKeyDown and IsAltKeyDown() then
 			local api = rawget(_G, "MapPalAPI")
-			if api and api.RouteTo and sp.mapID then
-				U.Guard("routing", api.RouteTo, sp.mapID, sp.x / 100, sp.y / 100, sp.name)
-			elseif sp.mapID then
-				U.Guard("the map pin", ns.Guide.PinAt, sp.mapID, sp.x / 100, sp.y / 100, sp.name)
+			if api and api.RouteTo and sp.mapID and sp.x then
+				U.Guard("routing", api.RouteTo, sp.mapID, sp.x, sp.y, sp.name)
+			elseif sp.mapID and sp.x then
+				U.Guard("the map pin", ns.Guide.PinAt, sp.mapID, sp.x, sp.y, sp.name)
 			end
 			return
 		end
@@ -259,7 +277,7 @@ local function SpotButton(v, i)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(self.spot.name, 1, 0.82, 0)
 		GameTooltip:AddLine(ns.Cards.SpotText(self.spot), 1, 1, 1, true)
-		GameTooltip:AddLine("Click: show it on the map picture. Alt+click: go there" .. (rawget(_G, "MapPalAPI") and " (MapPal route)" or " (map pin)"), 0.6, 0.8, 1, true)
+		GameTooltip:AddLine("Click: show it on the map picture. Alt+click: go there" .. (rawget(_G, "MapPalAPI") and " (MapPal route)" or " (map pin)") .. (rawget(_G, "NotePalAPI") and ". Ctrl+Alt+click: add to NotePal" or ""), 0.6, 0.8, 1, true)
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -278,17 +296,17 @@ function V.Create(parent, opts)
 	v.where:SetJustifyH("LEFT")
 	v.where:SetJustifyV("TOP")
 	v.pin = CreateFrame("Button", nil, v, "UIPanelButtonTemplate")
-	v.pin:SetSize(92, 18)
+	v.pin:SetSize(92, 18); v.pin.w = 92
 	v.pin:SetText("Show on map")
 	v.pin:SetScript("OnClick", function(self)
 		local sp = C.InLog(v.questID) and ns.Cards and ns.Cards.Spots(v.questID)[1]
-		if sp and sp.mapID then U.Guard("the map pin", ns.Guide.PinAt, sp.mapID, sp.x / 100, sp.y / 100, sp.name)
+		if sp and sp.mapID and sp.x then U.Guard("the map pin", ns.Guide.PinAt, sp.mapID, sp.x, sp.y, sp.name)
 		else U.Guard("the map pin", ns.Guide.ShowOnMap, v.questID) end
 	end)
 	-- quest log actions, for quests in your log
-	local function ActButton(text, tip, onClick)
+	local function ActButton(text, tip, onClick, w)
 		local b = CreateFrame("Button", nil, v, "UIPanelButtonTemplate")
-		b:SetSize(92, 18)
+		b:SetSize(w, 18); b.w = w
 		b:SetText(text)
 		b:SetScript("OnClick", onClick)
 		b:SetScript("OnEnter", function(self)
@@ -301,31 +319,26 @@ function V.Create(parent, opts)
 		b:Hide()
 		return b
 	end
-	v.share = ActButton("Share", "Offer this quest to your party.", function()
+	v.share = ActButton("Share", "Offer this quest to your party. Not in combat.", function()
+		if U.InCombat() then UIErrorsFrame:AddMessage("QuestPal: you can share quests after combat.", 1, 0.3, 0.3) return end
 		U.Guard("sharing the quest", C.Share, v.questID)
-	end)
+	end, 60)
 	v.abandonArmed = false
-	v.abandon = ActButton("Abandon", "Abandon this quest. Click twice to confirm.", function(self)
+	v.abandon = ActButton("Abandon", "Abandon this quest. Click twice to confirm. Not in combat.", function(self)
 		if not v.abandonArmed then
 			v.abandonArmed = v.questID
-			self:SetText("|cffff5555Sure? Click|r")
+			self:SetText("|cffff5555Click again|r")
 			C_Timer.After(3, function() if v.abandonArmed then v.abandonArmed = false; self:SetText("Abandon") end end)
 			return
 		end
-		if v.abandonArmed == v.questID then U.Guard("abandoning the quest", C.Abandon, v.questID) end
+		if v.abandonArmed == v.questID then
+			if U.InCombat() then UIErrorsFrame:AddMessage("QuestPal: you can abandon quests after combat.", 1, 0.3, 0.3)
+			else U.Guard("abandoning the quest", C.Abandon, v.questID) end
+		end
 		v.abandonArmed = false
 		self:SetText("Abandon")
-	end)
-	v.gameLog = ActButton("Game's log", "Open this quest in the game's quest log (in the world map). Not in combat.", function()
-		if InCombatLockdown and InCombatLockdown() then
-			UIErrorsFrame:AddMessage("QuestPal: the game's quest log can't open in combat.", 1, 0.3, 0.3)
-			return
-		end
-		U.Guard("opening the game's quest log", function()
-			if QuestMapFrame_OpenToQuestDetails then QuestMapFrame_OpenToQuestDetails(v.questID)
-			elseif ToggleQuestLog then ToggleQuestLog() end
-		end)
-	end)
+	end, 92)
+
 	v.pin:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText("Show on map", 1, 1, 1)
@@ -399,7 +412,7 @@ function V.Create(parent, opts)
 		local width = math.max(100, (self:GetWidth() or 300) - 34)
 		if not id then
 			self.verdict:SetText("|cff999999Select a quest.|r")
-			self.where:SetText(""); self.pin:Hide(); self.share:Hide(); self.abandon:Hide(); self.gameLog:Hide()
+			self.where:SetText(""); self.pin:Hide(); self.share:Hide(); self.abandon:Hide()
 			for _, r in ipairs(self.rows) do r:Hide() end
 			self.qtext:SetText("")
 			self:LayoutCards(nil, 0)
@@ -410,22 +423,28 @@ function V.Create(parent, opts)
 		local vh = self.verdict:GetStringHeight() or 14
 		self.where:ClearAllPoints()
 		self.where:SetPoint("TOPLEFT", 8, -10 - vh)
-		self.where:SetPoint("TOPRIGHT", -104, -10 - vh)
+		self.where:SetPoint("TOPRIGHT", -8, -10 - vh)
 		local known = C.Get(id) ~= nil
 		local pick = known and ns.Rewards.PickLine(id)
 		self.where:SetText(known and (V.StatusText(id) .. (pick and ("\n" .. pick) or "")) or "")
 		local w = known and C.Where(id)
-		self.pin:ClearAllPoints()
-		self.pin:SetPoint("TOPRIGHT", -8, -8 - vh)
 		self.pin:SetShown(w and w.x and not C.IsDone(id) and true or false)
 		local logged = C.InLog(id)
-		self.share:ClearAllPoints(); self.share:SetPoint("TOPRIGHT", -8, -28 - vh)
-		self.abandon:ClearAllPoints(); self.abandon:SetPoint("TOPRIGHT", -8, -48 - vh)
-		self.gameLog:ClearAllPoints(); self.gameLog:SetPoint("TOPRIGHT", -8, -68 - vh)
-		self.share:SetShown(logged); self.abandon:SetShown(logged); self.gameLog:SetShown(logged)
+		self.share:SetShown(logged); self.abandon:SetShown(logged)
 		if logged then self.share:SetEnabled(C.CanShare(id)); self.pin:Show() end
+		-- the buttons sit in one row under the status line
+		local bx, any = 8, false
+		local by = -12 - vh - math.max(14, self.where:GetStringHeight() or 14)
+		for _, b in ipairs({ self.pin, self.share, self.abandon }) do
+			b:ClearAllPoints()
+			if b:IsShown() then
+				b:SetPoint("TOPLEFT", bx, by)
+				bx = bx + (b.w or 80) + 4
+				any = true
+			end
+		end
 		if self.abandonArmed and self.abandonArmed ~= id then self.abandonArmed = false; self.abandon:SetText("Abandon") end
-		local wh = known and math.max(logged and 76 or 18, self.where:GetStringHeight() or 14) or 0
+		local wh = known and (math.max(14, self.where:GetStringHeight() or 14) + (any and 22 or 0)) or 0
 		wh = wh + self:LayoutCards(known and id or nil, -16 - vh - wh)
 		self.scroll:ClearAllPoints()
 		self.scroll:SetPoint("TOPLEFT", 4, -16 - vh - wh)
@@ -445,7 +464,7 @@ function V.Create(parent, opts)
 		for _, row in ipairs(list) do
 			if not (ns.db.settings.hideDone and row.part ~= "this" and C.IsDone(row.id)) then
 				shown = shown + 1
-				local r = self.rows[shown] or Row(self.content)
+				local r = self.rows[shown] or Row(self.content, self)
 				self.rows[shown] = r
 				r:ClearAllPoints()
 				r:SetPoint("TOPLEFT", 0, -top - (shown - 1) * ROW_H)

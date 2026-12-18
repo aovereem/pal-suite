@@ -12,9 +12,6 @@ local OnOff = ns.Kit.OnOff
 local function Flip(key) return function() S()[key] = not S()[key]; if ns.Redraw then ns.Redraw() end end end
 local function Is(key) return function() return OnOff(S()[key]) end end
 
-local MODES = { "auto", "road", "direct" }
-local MODE_TEXT = { auto = "quickest", road = "roads first", direct = "straight line" }
-local DETOURS = { 1.25, 1.5, 2, 3 }
 
 local forgetArmed = false
 local NEAR_LABEL = { mail = "Mailbox", flight = "Flight master", inn = "Innkeeper", repair = "Repair", vendor = "Vendor",
@@ -55,29 +52,28 @@ for _, it in ipairs({
 		if not sk then return "|cff808080no Mining|r" end
 		return ns.Trip.Kind() == "ore" and ("|cffffffffstop %d of %d|r"):format(ns.Trip.Index(), #ns.Trip.Stops()) or ("|cffffffffstart|r (%d)"):format(sk)
 	end, function() ns.GatherRun.Toggle("ore") end, "A round trip through nearby spots where veins appear, only ones your Mining can mine, preferring ones that still raise it. Starts over at the end. Click again to stop." },
+	{ "Farming loop", function()
+		if ns.Trip.Kind() == "farm" then return ("|cffffffffstop %d of %d|r"):format(ns.Trip.Index(), #ns.Trip.Stops()) end
+		return "|cff808080Alt+click an item|r"
+	end, function() if ns.Trip.Kind() == "farm" then ns.Trip.Stop(); ns.Redraw() end end,
+		"Alt+click an item mobs drop (in your bags, a chat link, or a Farm task in NotePal), or a Kill task in NotePal: MapPal picks the spot where you'd have them soonest, counting the trip there, and loops you round the spawns. Every spawn shows on the world map. Click here to stop." },
 	{ header = "Route" },
-	{ "Route style", function() return "|cffffffff" .. MODE_TEXT[S().routeMode or "auto"] .. "|r" end, function()
-		local cur = S().routeMode or "auto"
-		for i, m in ipairs(MODES) do if m == cur then S().routeMode = MODES[i % #MODES + 1] break end end
-		P.nav = nil
-	end, "Quickest: follow roads you've travelled unless that's a long way round, otherwise go straight. Roads first: always use a road when there is one. Straight line: ignore roads." },
-	{ "Road detour limit", function() return ("|cffffffff%d%%|r longer"):format(math.floor(((S().detour or 1.5) - 1) * 100 + 0.5)) end, function()
-		local cur = S().detour or 1.5
-		local nxt = DETOURS[1]
-		for i, d in ipairs(DETOURS) do if math.abs(d - cur) < 0.01 then nxt = DETOURS[i % #DETOURS + 1] break end end
-		S().detour = nxt; P.nav = nil
-	end, "\"Quickest\" takes a road only if it's at most this much longer than going straight. Straight lines can run into cliffs and water; roads you've ridden never do." },
-	{ "Path around cliffs and water", Is("useGround"), function() S().useGround = not S().useGround; P.nav = nil end, "Plan the route over the ground itself (around cliffs, hills and deep water) on Kalimdor and the Eastern Kingdoms, preferring roads you've ridden. Off: only your learned roads and straight lines." },
 	{ "Steer around danger", Is("avoidDanger"), function() S().avoidDanger = not S().avoidDanger; P.nav = nil end, "Go around the other faction's towns, elites, and mobs 3 or more levels above you, when there's a reasonable way round." },
 	{ "Use flight paths", function() local on = S().useFlights ~= false; return on and ("|cffffffff%d known|r"):format(ns.Travel.KnownCount()) or "|cff808080off|r" end,
 		function() S().useFlights = not (S().useFlights ~= false); P.nav = nil end, "Fly when it's quicker, only between flight masters you've learned. MapPal learns them each time you open a flight map." },
-	{ "Use hearthstone", Is("useHearth"), function() S().useHearth = not S().useHearth; P.nav = nil end, "Tell you to hearth when it's off cooldown and gets you there sooner. MapPal learns where it goes when you set it or use it." },
-	{ "Stop when I arrive", Is("clearOnArrive"), Flip("clearOnArrive"), "Clear the route once you're within 10 yards of the target." },
-	{ "Where to buy on tooltips", Is("shopTips"), Flip("shopTips"), "Item tooltips name the nearest vendor who sells the item, and how far." },
-	{ "Follow the game's map pin", Is("followWaypoint"), Flip("followWaypoint"), "Ctrl+click on the world map (or QuestPal's \"Show on map\") sets the route too." },
-	{ "Route to a new pin", Is("routeNewPin"), Flip("routeNewPin"), "Start heading to a pin as soon as you drop it." },
 	{ "Stop the route", function() local t = P.Target(); return t and ("|cffffffff" .. (t.name or "") .. "|r") or "|cff808080none|r" end,
 		function() P.ClearTarget() end },
+	{ header = "Guild" },
+	{ "Share with my guild", Is("shareRoads"), Flip("shareRoads"), "Swap learned roads with guildmates who use MapPal: what you ride helps their routes and theirs help yours. Only stretches of road are sent." },
+	{ header = "Dungeon maps" },
+	{ "Dungeon and raid maps", nil, function() ns.DungeonMap.Toggle() end,
+		"Inside a dungeon or raid: its map. Anywhere else: a list of every dungeon and raid to pick from. On the map, click its name or Maps to switch." },
+	{ "Open when I enter", Is("dungeonMapAuto"), Flip("dungeonMapAuto"), "Open the dungeon map by itself when you enter a dungeon that has one." },
+	{ "M opens it in dungeons", Is("dungeonMapKey"), function() S().dungeonMapKey = not (S().dungeonMapKey ~= false); ns.U.Guard("the map key", ns.DungeonMap.ApplyMapKey) end, "Inside a dungeon or raid, the world map key opens the dungeon map instead." },
+	{ advanced = true },
+	{ header = "Route" },
+	{ "Use hearthstone", Is("useHearth"), function() S().useHearth = not S().useHearth; P.nav = nil end, "Tell you to hearth when it's off cooldown and gets you there sooner. MapPal learns where it goes when you set it or use it." },
+	{ "Distance line", Is("showHud"), Flip("showHud"), "Under the minimap: where you're heading, how far, and about how long at your speed." },
 	{ header = "Route look" },
 	{ "Colour", function()
 		local U = ns.U; local cur = S().routeColor or "cyan"
@@ -102,38 +98,12 @@ for _, it in ipairs({
 		S().routeAlpha = nxt
 		ns.Redraw()
 	end, "How solid the route dots are: lower lets the map show through." },
-	{ header = "Minimap" },
-	{ "Route dots", Is("minimapRoute"), Flip("minimapRoute"), "Dots on the minimap along the way to where you're heading." },
-	{ "My pins", Is("minimapPins"), Flip("minimapPins"), "Show your pins on the minimap when they're close." },
-	{ "Distance line", Is("showHud"), Flip("showHud"), "Under the minimap: where you're heading, how far, and about how long at your speed." },
-	{ column = true },
 	{ header = "Roads" },
-	{ "Share with my guild", Is("shareRoads"), Flip("shareRoads"), "Swap learned roads with guildmates who use MapPal: what you ride helps their routes and theirs help yours. Only stretches of road are sent." },
-	{ "Learn roads as I travel", Is("learnRoads"), Flip("learnRoads"), "Record the paths you walk and ride (not flights). Routes follow them. Shared by all your characters." },
 	{ "Roads learned", function() return ("|cffffffff%d|r points"):format(ns.Roads.Count()) end, nil },
 	{ "Forget all roads", function() return forgetArmed and "|cffff5555click again|r" or "" end, function()
 		if forgetArmed then ns.Roads.Clear(); forgetArmed = false; ns.U.Print("Forgot every learned road.")
 		else forgetArmed = true end
 	end, "Wipe every recorded trail. Click twice." },
-	{ header = "World map" },
-	{ "Choose map icons...", nil, function() ns.U.MapSafe(function() if not (WorldMapFrame and WorldMapFrame:IsShown()) and ToggleWorldMap then ToggleWorldMap() end; ns.WorldMap.ToggleLayers(_G.MapPalMapButton) end, "The world map") end,
-		"Choose which icons show on the world map: flight masters, inns, vendors, trainers, quests..." },
-	{ "Show map icons", Is("layersOn"), Flip("layersOn") },
-	{ "My pins", Is("showPins"), Flip("showPins") },
-	{ "Learned roads", Is("showRoads"), Flip("showRoads") },
-	{ "Roads while on a route", function()
-		local v = S().roadsOnRoute or "dim"
-		return "|cffffffff" .. (v == "dim" and "Dim" or v == "hide" and "Hide" or "Show") .. "|r"
-	end, function()
-		local v = S().roadsOnRoute or "dim"
-		S().roadsOnRoute = v == "dim" and "hide" or v == "hide" and "show" or "dim"
-		if ns.Redraw then ns.Redraw() end
-	end, "While you follow a route, your walked roads fade (or hide) so the route stands out." },
-	{ header = "Dungeon maps" },
-	{ "Dungeon and raid maps", nil, function() ns.DungeonMap.Toggle() end,
-		"Inside a dungeon or raid: its map. Anywhere else: a list of every dungeon and raid to pick from. On the map, click its name or Maps to switch." },
-	{ "Open when I enter", Is("dungeonMapAuto"), Flip("dungeonMapAuto"), "Open the dungeon map by itself when you enter a dungeon that has one." },
-	{ "Quest reminders in dungeons", Is("dungeonQuestTips"), Flip("dungeonQuestTips"), "When a boss you kill still has a quest item, or you hover a quest object, MapPal says what to loot or click." },
 	{ header = "MapPal" },
 	{ "Minimap button", function() return OnOff(not S().minimapHide) end,
 		function() S().minimapHide = not S().minimapHide; M.ApplyShown() end, ns.Kit.HideTip("MapPal") },

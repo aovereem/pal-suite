@@ -120,6 +120,29 @@ local function OnAccepted(a, b)
 	end
 end
 
+-- With QuestPal on: every quest that asks for this item and where you stand
+-- with it, then whether to keep it. Returns false when QuestPal is off or
+-- doesn't know the item.
+local MAX_QUESTS = 3
+local function QuestLines(tt, id)
+	local api = rawget(_G, "QuestPalAPI")
+	if not id or type(api) ~= "table" or type(api.ItemQuests) ~= "function" then return false end
+	local ok, list = pcall(api.ItemQuests, id)
+	if not ok or type(list) ~= "table" or #list == 0 then return false end
+	for i = 1, math.min(#list, MAX_QUESTS) do
+		local q = list[i]
+		tt:AddDoubleLine("For quest: " .. q.name, q.text, 1, 0.82, 0, 0.8, 0.8, 0.8)
+	end
+	if #list > MAX_QUESTS then tt:AddLine(("+%d more quests"):format(#list - MAX_QUESTS), 0.8, 0.8, 0.8) end
+	if list.keep then
+		tt:AddLine("Keep it: a quest you can still do needs it.", 0.55, 0.85, 0.45, true)
+	else
+		tt:AddLine("Safe to destroy: no quest you can still do needs it.", 1, 0.35, 0.35, true)
+		tt:AddLine("If deleting warns that it abandons a quest, say No.", 0.8, 0.8, 0.8, true)
+	end
+	return true
+end
+
 -- Tooltip lines for a bag item.
 local function Tip(tt, bag, slot)
 	local f = (C_Container and C_Container.GetContainerItemLink) or GetContainerItemLink
@@ -141,6 +164,8 @@ local function Tip(tt, bag, slot)
 		end
 	elseif starter then
 		tt:AddLine("Starts a quest you don't have yet", 1, 0.82, 0)
+	elseif isQuest and QuestLines(tt, id) then
+		-- QuestPal knows which quests use it
 	elseif isQuest then
 		tt:AddLine("Not an objective of any quest in your log.", 1, 0.35, 0.35, true)
 		tt:AddLine("It may still belong to a quest that handed it to you. If deleting warns that it abandons a quest, say No.", 0.8, 0.8, 0.8, true)

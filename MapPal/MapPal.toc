@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: MapPal
 ## Category: Pals
-## Notes: Put your own pins on the world map and follow a route to them on the minimap (straight there, or along roads MapPal learns as you ride). World map icons for flight masters, inns, vendors, trainers, quest givers and more. Finds the nearest vendor who sells an item (reagents, vials...). Works alone; QuestPal adds quest givers and the turn-in trip.
-## Version: 1.27.3
+## Notes: Put your own pins on the world map and follow a route to them on the minimap (straight there, or along roads MapPal learns as you ride). World map icons for flight masters, inns, vendors, trainers, quest givers and more. Finds the nearest vendor who sells an item (reagents, vials...), and the best nearby spot to farm a mob or an item. Works alone; QuestPal adds quest givers and the turn-in trip, DropPal adds farming spots for items, GroupPal puts your party's quests on the dungeon map.
+## Version: 1.55.3
 ## OptionalDeps: QuestPal, DropPal
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## SavedVariables: MapPalDB
@@ -17,22 +17,30 @@ Roads.lua
 NavKalimdor.lua
 NavEasternKingdoms.lua
 NavUndercity.lua
+NavCaves.lua
 Nav.lua
 Indoor.lua
 Danger.lua
 Gather.lua
+Mobs.lua
 Pins.lua
 QuestItems.lua
 DungeonMap.lua
 DungeonPaths.lua
 DungeonQuests.lua
+DungeonGivers.lua
 DungeonExtras.lua
+DungeonFloorsData.lua
+DungeonRooms.lua
+DungeonFloors.lua
 Layers.lua
 Travel.lua
 Shop.lua
 Trip.lua
 GatherRun.lua
+Farm.lua
 Share.lua
+Coach.lua
 WorldMap.lua
 Editor.lua
 MinimapPins.lua

@@ -111,7 +111,7 @@ function G.TurnInTip(id)
 	local opened = G.OpenedBy(id)
 	if #opened > 0 then
 		for _, n in ipairs(opened) do
-			U.Print(("Next up: |cffffffff%s|r. %s."):format(C.Get(n).name, (C.WhereText(n):gsub("%.$", ""))))
+			U.Print(("Next up: %s. %s."):format(U.QuestLink(n, C.Get(n).name), (C.WhereText(n):gsub("%.$", ""))))
 			local pick = ns.Rewards.PickLine(n)
 			if pick then U.Print(pick) end
 		end
@@ -121,14 +121,14 @@ function G.TurnInTip(id)
 	local here = G.CurrentZone()
 	local z = here and scan.zones[here]
 	if z and #z.ready > 0 then
-		U.Print(("That chain is complete. %d more quest%s available in %s (open QuestPal from its minimap button)."):format(
-			#z.ready, #z.ready == 1 and "" or "s", here))
+		U.Print(("That chain is complete. %d more quest%s available in %s: %s"):format(
+			#z.ready, #z.ready == 1 and "" or "s", here, U.TabLink("next", "What's next")))
 	elseif scan.readyCount > 0 then
 		local order = G.ZoneOrder(scan, true)
 		local best = order[1]
 		if best and #best.ready > 0 then
-			U.Print(("No more quests available here. %s has %d quest%s for you (open QuestPal from its minimap button)."):format(
-				best.name, #best.ready, #best.ready == 1 and "" or "s"))
+			U.Print(("No more quests available here. %s has %d quest%s for you: %s"):format(
+				best.name, #best.ready, #best.ready == 1 and "" or "s", U.TabLink("next", "What's next")))
 		end
 	end
 end
@@ -136,6 +136,10 @@ end
 -- Put a pin on the world map at any spot (x, y 0-100).
 function G.PinAt(mapID, x, y, label)
 	local ok = false
+	if U.InCombat() then
+		U.Print("The map pin goes on when combat ends.")
+		return U.AfterCombat("map pin", function() G.PinAt(mapID, x, y, label) end)
+	end
 	if mapID and C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates then
 		ok = pcall(function()
 			C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(mapID, x / 100, y / 100))
@@ -147,6 +151,10 @@ end
 
 -- Put a pin on the world map at the quest giver.
 function G.ShowOnMap(id)
+	if U.InCombat() then
+		U.Print("The map pin goes on when combat ends.")
+		return U.AfterCombat("map pin", function() G.ShowOnMap(id) end)
+	end
 	local w = C.Where(id)
 	if not w or not w.x then
 		U.Print(C.WhereText(id)); return

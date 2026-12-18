@@ -537,7 +537,9 @@ mb.scripts.OnClick(mb, "LeftButton")
 local menu = _G.FishPalMenu
 check(menu ~= nil and menu:IsShown(), "left-click opens the menu")
 local earsRow
-for _, row in ipairs(menu.rows) do if row.item[1] == "Ears mode" then earsRow = row end end
+for _, row in ipairs(menu.rows) do if row.item[1] == "Advanced..." then row.scripts.OnClick(row) end end
+check(_G.FishPalMenuAdvanced and _G.FishPalMenuAdvanced:IsShown(), "Advanced... opens the advanced menu")
+for _, row in ipairs(_G.FishPalMenuAdvanced.rows) do if row.item[1] == "Ears mode" then earsRow = row end end
 earsRow.scripts.OnClick(earsRow)
 check(ns.db.ears ~= wasEars, "menu toggles ears mode")
 earsRow.scripts.OnClick(earsRow)

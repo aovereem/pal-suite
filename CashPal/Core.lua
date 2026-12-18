@@ -33,6 +33,8 @@ On("ADDON_LOADED", function(name)
 		if c[k] == nil then c[k] = v end
 	end
 	if c.mats == nil then c.mats = db.settings.showMats ~= false end
+	-- No longer settings (2026-12-14 settings trim): always shown.
+	for _, k in ipairs({ "vendor", "ah", "ahInfo", "mats", "best", "stack", "destroy" }) do c[k] = true end
 	ns.char = c
 	U.Guard("adding prices to tooltips", ns.Tooltip.Init)
 	U.Guard("adding the minimap button", ns.Minimap.Init)

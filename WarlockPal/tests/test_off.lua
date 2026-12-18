@@ -10,7 +10,7 @@ Fire("PLAYER_LOGIN")
 local fails = 0
 local function check(cond, msg) if not cond then fails = fails + 1; out("FAIL", msg) else out("ok  ", msg) end end
 local ns = addon
-check(not ns.CCT.loaded and not ns.Weights.loaded, "cc and gear not loaded")
+check(not ns.CCT.loaded, "cc not loaded")
 check(ns.Dots.loaded and ns.Options.loaded, "dots and options loaded")
 check(WarlockPalBar == nil, "no CC bar built")
 SlashCmdList.WARLOCKPAL("lock")

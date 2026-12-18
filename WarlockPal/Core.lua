@@ -5,13 +5,8 @@ ns.defaults = {
 	locked = false,
 	scale = 1,
 	sound = true,
-	tooltip = true,       -- item scores on tooltips
-	profile = "auto",     -- auto | affliction | demonology | destruction | leveling | pvp
-	hitCap = 16,          -- % spell hit from gear that stops being worth anything
 	mark = false,         -- put a raid icon on what you CC
 	markIcon = 3,         -- 3 = purple diamond
-	levelingAdjust = true, -- below max level: wand DPS, Stamina, Spirit count more
-	weights = {},         -- profile -> stat -> value, overrides ns.PROFILES
 	ccDuration = {},      -- spell ID -> seconds, learned from the real debuff
 	show = { focus = true, cc = true },
 	pos = {},
@@ -438,12 +433,6 @@ local function Help()
 	print("  /wlp sound - toggle alert sound")
 	print("  /wlp show focus|cc - toggle the focus bar or the CC list")
 	print("  /wlp mark - toggle putting a raid icon on what you CC (/wlp mark 1-8 picks it)")
-	print("  /wlp tooltip - toggle item scores on tooltips")
-	print("  /wlp profile auto|aff|demo|destro|leveling|pvp - stat weight profile")
-	print("  /wlp leveling - toggle the below-max-level adjustments (wand, Stamina, Spirit)")
-	print("  /wlp weights - show the current weights")
-	print("  /wlp weight <stat> <value> - change one (/wlp weight reset to undo all)")
-	print("  /wlp hitcap 16 - % spell hit from gear after which hit is worth nothing")
 	print("  /wlp test - show sample CC bars")
 	print("  /wlp reset - reset the frame position")
 	print("  Keybinds: Esc > Key Bindings > AddOns > WarlockPal (Fear/Banish/Subjugate/Seduce/Coil focus)")
@@ -481,27 +470,6 @@ local function Slash(input)
 			db.mark = not db.mark
 		end
 		ns:Print("raid icon on CC: " .. (db.mark and ("on (icon " .. db.markIcon .. ")") or "off"))
-	elseif cmd == "tooltip" then
-		db.tooltip = not db.tooltip
-		ns:Print("tooltip scores " .. (db.tooltip and "on" or "off"))
-	elseif cmd == "profile" then
-		local p = ns.PROFILE_ALIASES[arg]
-		if not p then return ns:Print("profiles: auto, aff, demo, destro, leveling, pvp") end
-		db.profile = p
-		if ns.Weights then ns.Weights:Changed() end
-		ns:Print("profile: " .. (p == "auto" and ("auto (now " .. ns.Weights:ProfileLabel() .. ")") or ns.PROFILES[p].label))
-	elseif cmd == "leveling" then
-		db.levelingAdjust = (db.levelingAdjust == false)
-		ns.Weights:Changed()
-		ns:Print("leveling adjustments below max level: " .. (db.levelingAdjust and "on" or "off"))
-	elseif cmd == "weights" then
-		ns.Weights:PrintWeights()
-	elseif cmd == "weight" then
-		ns.Weights:SetWeight(arg)
-	elseif cmd == "hitcap" and tonumber(arg) then
-		db.hitCap = tonumber(arg)
-		ns.Weights:Changed()
-		ns:Print(("hit cap %g%%"):format(db.hitCap))
 	elseif cmd == "test" then
 		cct:Test()
 	elseif cmd == "reset" then
@@ -536,6 +504,15 @@ ns:On("ADDON_LOADED", function(_, name)
 	WarlockPalDB = WarlockPalDB or {}
 	FillDefaults(WarlockPalDB, ns.defaults)
 	ns.db = WarlockPalDB
+	-- No longer settings (2026-12-14 settings trim): fixed at their defaults.
+	local d = WarlockPalDB
+	d.art = true
+	d.dots.numbers, d.dots.shadowburn = true, true
+	d.dock.gauge, d.dock.alerts = true, true
+	for _, k in ipairs({ "fsr", "spark", "count", "flash", "hideFull", "float" }) do d.ticks[k] = true end
+	d.lifetap.band, d.lifetap.hot = true, true
+	d.pet.alertLow = d.pet.alertDead -- one "Pet alerts" switch
+	d.procs.text, d.procs.sound = d.procs.icon, d.procs.icon -- one "Shadow Trance alert" switch
 end)
 
 ns:On("PLAYER_LOGIN", function()

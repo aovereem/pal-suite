@@ -22,10 +22,10 @@ bands under 1% of the floor merged, contour lines at band edges, stripes where a
 colours for DM.MAPS[..].key; spots get z = for "24 yd down" labels (levels = { base, from }).
 1.15.2: plan.py PLAN_MARKS=1 (default) writes band step numbers (one per patch >= 250 sq yd, at its most inside point) and white downhill arrows where the smoothed floor slope is 0.2-0.85 (PLAN_RAMP, every PLAN_ARROW=22 yd).
 1.16.0: PLAN_LEVELS=3 (or 2) splits floor heights into levels at the cuts that minimise in-level spread (RFC: -39, -11), flat colours, edge lines, and prints links = where levels meet on continuous floor (|dz|<1.2, >=4 yd, 25 yd apart) for "ramp" spots.
-1.16.1: andrew wants each level on its own page, nothing overlapping: PLAN_PAGE=k PLAN_CUTS=-39,-11 draws only nodes in level k (same crop for all pages, other floors as a faint shadow). RFC pages Upper/Middle/Lower (start = 2), ramp spots carry to = page; clicking one turns to that floor.
+1.16.1: a player wants each level on its own page, nothing overlapping: PLAN_PAGE=k PLAN_CUTS=-39,-11 draws only nodes in level k (same crop for all pages, other floors as a faint shadow). RFC pages Upper/Middle/Lower (start = 2), ramp spots carry to = page; clicking one turns to that floor.
 1.16.2: lava/water = WMO group MLIQ (magma type 2 in RFC: 3 pools at -64.5, -30.1, -28.2); floor under a liquid surface (z < h - 0.4) is not walkable and drawn lava red on the floor its surface belongs to. PLAN_NZ=0.8 (floors up to ~37 deg) strips steep pit walls; RFC crop now top 15.742 left 301.027 ypp 0.424805.
 1.16.4: overlaps within one floor (two paths of the same level >2.5 yd apart in one column) get a soft blurred darker shade (GaussianBlur 6, up to -45%), no stripes.
-1.16.4 (andrew chose this over floor pages): one map, gradient (lighter = higher), lava red, PLAN_UNDER=1 draws dashed edges + light shade where a path runs underneath. Run: PLAN_NZ=0.8 PLAN_UNDER=1 plan.py D C 109483 0 0 0 0 0.5 out rfc_sp.json. Floor pages kept in AddOns/_retired/rfc-floors.
+1.16.4 (a player chose this over floor pages): one map, gradient (lighter = higher), lava red, PLAN_UNDER=1 draws dashed edges + light shade where a path runs underneath. Run: PLAN_NZ=0.8 PLAN_UNDER=1 plan.py D C 109483 0 0 0 0 0.5 out rfc_sp.json. Floor pages kept in AddOns/_retired/rfc-floors.
 
 ## 1.17.0: every other classic dungeon (2026-12-13)
 - Floors: `PLAN_AUTO=1` prints overlap for 1-4 floors. Rule: fewest floors with overlap about <= 7-10%.

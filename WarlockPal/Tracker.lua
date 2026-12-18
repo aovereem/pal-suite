@@ -163,6 +163,9 @@ ns.Shell:AddPage({
 		local x, y = 8, -60
 		ui.Check(f, "Show the tracker", x, y, function() return db().show end, function(v) db().show = v end)
 		y = y - 30
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		f = adv -- the rest is under the fold
 		ui.Label(f, "Turn an icon pink at", "GameFontHighlight"):SetPoint("TOPLEFT", x + 4, y - 3)
 		local warn = ui.NumberBox(f, 36, function() return db().warn or 3 end, function(v) db().warn = math.max(0, v) end)
 		warn:SetPoint("TOPLEFT", x + 150, y)

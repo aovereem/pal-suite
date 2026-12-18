@@ -103,6 +103,11 @@ function Q.Route(itemID, bag, slot)
 		ns.Shop.Go(itemID)
 		return true
 	end
+	-- 4. something mobs drop (DropPal knows who): the best spot to farm it
+	if ns.Farm and ns.Farm.CanItem(itemID) then
+		ns.Farm.GoItem(itemID)
+		return true
+	end
 	return false
 end
 
@@ -124,7 +129,8 @@ function Q.Init()
 			if tip ~= GameTooltip or type(data) ~= "table" or not data.id then return end
 			local classID = U.ItemClass(data.id)
 			if classID == 12 then tip:AddLine("Alt+click: route to where it's handed in (MapPal)", 0.5, 0.8, 1)
-			elseif ns.Shop then U.Guard("adding where to buy to a tooltip", ns.Shop.TipLines, tip, data.id) end
+			elseif ns.Shop and ns.Shop.Sold(data.id) then U.Guard("adding where to buy to a tooltip", ns.Shop.TipLines, tip, data.id)
+			elseif ns.Farm and ns.Farm.CanItem(data.id) then tip:AddLine("Alt+click: the best spot to farm it (MapPal)", 0.5, 0.8, 1) end
 		end)
 	end
 end

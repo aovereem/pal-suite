@@ -16,9 +16,10 @@ local ICONS = {
 	mob = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull",
 	object = "Interface\\Icons\\INV_Misc_Gear_01",
 	explore = "Interface\\Icons\\INV_Misc_Spyglass_02",
+	area = "Interface\\Icons\\INV_Misc_Spyglass_02",
 	item = "Interface\\Icons\\INV_Misc_Note_01",
 }
-local ROLE = { giver = "Quest giver", turnin = "Turn in", mob = "Kill / collect", object = "Use / collect", explore = "Explore" }
+local ROLE = { area = "Quest area", giver = "Quest giver", turnin = "Turn in", mob = "Kill / collect", object = "Use / collect", explore = "Explore" }
 local RING = { 0.85, 0.1, 0.1 }
 
 local function Spot(role, kind, id, e)
@@ -26,6 +27,30 @@ local function Spot(role, kind, id, e)
 	local zone, mapID = C.ZoneInfo(e[2])
 	return { role = role, kind = kind, id = id, name = e[1], title = (e[5] and e[5] ~= "") and e[5] or nil,
 		zone = zone, mapID = mapID, x = e[3], y = e[4], r = e[6], minLv = e[7], maxLv = e[8] }
+end
+
+-- Where the game itself marks a quest in your log (the quest area / blob on
+-- its map): C_QuestLog.GetNextWaypoint, else the quest's spot from
+-- C_QuestLog.GetQuestsOnMap on the maps it's likely on. nil if the game
+-- doesn't say.
+local function GameMarker(id, maps)
+	local found
+	pcall(function()
+		if C_QuestLog and C_QuestLog.GetNextWaypoint then
+			local m, x, y = C_QuestLog.GetNextWaypoint(id)
+			if m and x and y and x > 0 then found = { mapID = m, x = x * 100, y = y * 100 } return end
+		end
+		if not (C_QuestLog and C_QuestLog.GetQuestsOnMap) then return end
+		for _, m in ipairs(maps) do
+			for _, e in ipairs(C_QuestLog.GetQuestsOnMap(m) or {}) do
+				if e.questID == id and e.x and e.y and e.x > 0 then found = { mapID = m, x = e.x * 100, y = e.y * 100 } return end
+			end
+		end
+	end)
+	if not found then return nil end
+	local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(found.mapID)
+	return { role = "area", kind = "place", name = (C.Get(id) and C.Get(id).name or "Quest area"), zone = info and info.name,
+		mapID = found.mapID, x = found.x, y = found.y, r = 4 }
 end
 
 -- Every place a quest sends you, in the order you'll need them:
@@ -50,6 +75,16 @@ function K.Spots(id)
 	local order
 	if C.InLog(id) then
 		local complete = C_QuestLog and C_QuestLog.IsComplete and C_QuestLog.IsComplete(id)
+		if not complete then
+			-- the game's own marker for where to do it goes first
+			local maps, seenMap = {}, {}
+			local function addMap(m) if m and not seenMap[m] then seenMap[m] = true; maps[#maps + 1] = m end end
+			for _, s in ipairs(objs) do addMap(s.mapID) end
+			addMap(select(2, C.ZoneInfo(q.zoneSort)))
+			addMap(select(2, ns.Guide.CurrentZone()))
+			local g = GameMarker(id, maps)
+			if g then table.insert(objs, 1, g) end
+		end
 		order = complete and { fin, objs } or { objs, fin }
 	else
 		order = { giver, objs, fin }
@@ -58,7 +93,7 @@ function K.Spots(id)
 	for _, list in ipairs(order) do
 		for _, s in ipairs(list) do
 			local key = s.role .. ":" .. (s.id or s.name)
-			if s.x and not seen[key] then seen[key] = true; out[#out + 1] = s end
+			if (s.x or (s.zone and s.role ~= "giver" and s.role ~= "turnin")) and not seen[key] then seen[key] = true; out[#out + 1] = s end
 		end
 	end
 	return out
@@ -92,7 +127,7 @@ end
 -- One line naming a spot: "Kill / loot: Mottled Boar (lvl 1-2), Durotar 44, 65"
 function K.SpotText(s, short)
 	local lv = s.minLv and (s.minLv == s.maxLv and (" (level %d)"):format(s.minLv) or (" (level %d-%d)"):format(s.minLv, s.maxLv)) or ""
-	local at = s.zone and (", %s %d, %d"):format(s.zone, math.floor(s.x + 0.5), math.floor(s.y + 0.5)) or ""
+	local at = s.zone and (s.x and (", %s %d, %d"):format(s.zone, math.floor(s.x + 0.5), math.floor(s.y + 0.5)) or (", in " .. s.zone)) or ""
 	if short then return ROLE[s.role] .. ": " .. s.name .. lv end
 	return ROLE[s.role] .. ": " .. s.name .. lv .. at
 end
@@ -261,7 +296,7 @@ function K.Draw(f, s)
 	local parts = { "|cffffd200" .. ROLE[s.role] .. "|r" }
 	if s.title then parts[#parts + 1] = s.title end
 	if lv then parts[#parts + 1] = lv end
-	if s.zone then parts[#parts + 1] = ("%s %d, %d"):format(s.zone, math.floor(s.x + 0.5), math.floor(s.y + 0.5)) end
+	if s.zone then parts[#parts + 1] = s.x and ("%s %d, %d"):format(s.zone, math.floor(s.x + 0.5), math.floor(s.y + 0.5)) or ("in " .. s.zone) end
 	st.sub:SetText(table.concat(parts, "  |cff999999·|r  "))
 	SetPortrait(st, s)
 
@@ -270,7 +305,10 @@ function K.Draw(f, s)
 	st.mark:Hide(); st.me:Hide(); st.meRim:Hide()
 	for _, t in pairs(st.tiles) do t:Hide() end
 	for _, t in ipairs(st.ov) do t:Hide() end
-	if not a then st.none:Show(); st.compass:Hide(); f:Show(); return end
+	if not a or not s.x then
+		st.none:SetText(s.x and "No map picture for this place." or ("No map position: it's inside " .. (s.zone or "an instance") .. "."))
+		st.none:Show(); st.compass:Hide(); f:Show(); return
+	end
 	st.none:Hide(); st.compass:Show()
 	local W, H = st.mapW, st.mapH
 	-- show about a third of the zone, more if the mobs are spread wide
@@ -377,3 +415,45 @@ function K.Tip(id, tooltip)
 	K.Draw(tipCard, s)
 end
 function K.HideTip() if tipCard then tipCard:Hide() end end
+
+-- Ctrl+Alt+click: put a quest (or one of its places) on your NotePal list, so
+-- Alt+click on that task routes there later. Works only when NotePal is loaded.
+function K.SaveKeys() return IsAltKeyDown and IsAltKeyDown() and IsControlKeyDown and IsControlKeyDown() end
+function K.ToNotePal(id, spot)
+	local q = C.Get(id)
+	if not q then return false end
+	local api = rawget(_G, "NotePalAPI")
+	if type(api) ~= "table" or type(api.Set) ~= "function" then
+		U.Print("NotePal isn't loaded, so there's no list to add this quest to.")
+		return false
+	end
+	local inLog = C.InLog(id)
+	local key, text, where = "q:" .. id
+	if spot then
+		key = key .. ":" .. spot.role .. ":" .. tostring(spot.id or spot.name)
+		text = ("%s: %s (%s)"):format(ROLE[spot.role] or "Go to", spot.name or "?", q.name)
+		where = spot
+	elseif inLog then
+		text = "Quest: " .. q.name
+		-- the game's own marker follows your progress; give a fixed spot only when it has none
+		local first = K.Spots(id)[1]
+		if first and first.role ~= "area" and first.x then where = first end
+	else
+		text = "Accept " .. q.name
+		local first = K.Spots(id)[1]
+		if first and first.x then where = first end
+	end
+	local f = { text = text, group = "Quests" }
+	if inLog then f.questID = id end
+	if where and where.mapID and where.x then
+		f.map = { mapID = where.mapID, x = where.x / 100, y = where.y / 100, name = where.name }
+		f.note = K.SpotText(where)
+	end
+	local ok, res = pcall(api.Set, "QuestPal", key, f)
+	if ok and res ~= false then
+		U.Print(("Added to NotePal: %s. Alt+click it there to go."):format(text))
+		return true
+	end
+	U.Print("NotePal couldn't add that quest.")
+	return false
+end

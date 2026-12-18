@@ -13,7 +13,7 @@ local function Changed() ns.Data.MarkDirty() end
 local function Status()
 	local st = ns.Comm.status
 	if not IsInGuild() then return "|cff999999no guild|r" end
-	if st.lastSendCode then return ("|cffff5555blocked (%s)|r"):format(tostring(st.lastSendCode)) end
+	if st.lastCode then return ("|cffff5555blocked (%s)|r"):format(tostring(st.lastCode)) end
 	return ("|cff55ff55%d guildies|r"):format(ns.Data.MemberCount())
 end
 
@@ -21,13 +21,13 @@ end
 local ITEMS = {
 	{ header = "Open" },
 	{ "Open CraftPal window", nil, function() ns.Window.Toggle() end,
-		"Search who in the guild can craft an item, or list everyone's professions. Click a name to whisper them." },
-	{ "Open the request board", nil, function() ns.Window.Toggle("board") end,
-		"Craft requests from the guild. Post your own from a recipe on the Recipes tab." },
-	{ header = "Guild sharing" },
-	{ "Share my recipes with the guild", function() return OnOff(S().share) end,
+		"Who in the guild can craft what, the request board, and crafting with the cheapest skill points first. Click a name to whisper them." },
+	{ header = "Guild" },
+	{ "Share with my guild", function() return OnOff(S().share) end,
 		function() S().share = not S().share; if S().share then ns.Comm.Hello() end end,
 		"Share your professions and recipes with guildies who run CraftPal. Open each profession window once so it learns them." },
+	{ advanced = true },
+	{ header = "Guild" },
 	{ "Ask the guild for updates now", Status,
 		function() ns.Comm.Hello(); U.Print("asked the guild; answers arrive over the next few seconds.") end,
 		"Happens by itself at login. The number is how many guildies' recipes you have. \"blocked\": the game refused to send; try again in a minute." },
@@ -35,33 +35,12 @@ local ITEMS = {
 		function() ns.Data.Forget(); ns.Comm.Hello() end,
 		"Clear everything CraftPal stored about your guild and ask everyone again." },
 	{ header = "Crafting" },
-	{ "Open crafting", nil, function() ns.Window.Toggle("leveling") end,
-		"Craft from CraftPal's window: your recipes with their colours, the cheapest skill points first, materials and AH cost." },
 	{ "Hide the game's profession window", function() return OnOff(S().quietWindow ~= false) end,
 		function() S().quietWindow = S().quietWindow == false; if S().quietWindow == false then ns.Craft.Restore() end end,
 		"Open in CraftPal keeps the game's profession window out of sight. Off: it shows as usual." },
-	{ "Count selling what I make", function()
-		if not ns.Mats.HavePrices() then return "|cff808080needs CashPal|r" end
-		return OnOff(S().levelResale)
-	end,
-		function() S().levelResale = not S().levelResale; Changed() end,
-		"Count what the crafted items sell for on the AH (after its cut) when sorting by cost per point. Off: materials only." },
-	{ header = "Tooltips and chat" },
-	{ "Guild crafters in item tooltips", function() return OnOff(S().tooltip) end,
-		function() S().tooltip = not S().tooltip end,
-		"Add a line to item tooltips naming the guildies who can craft that item (online ones in green)." },
-	{ "Materials cost in tooltips", function()
-		if not ns.Mats.HavePrices() then return "|cff808080needs CashPal|r" end
-		return OnOff(S().tooltipCost)
-	end,
-		function() S().tooltipCost = not S().tooltipCost end,
-		"Material cost at AH prices, and whether crafting or buying is cheaper. Needs CashPal." },
 	{ "Chat alert for requests I can craft", function() return OnOff(S().boardNotice) end,
 		function() S().boardNotice = not S().boardNotice end,
 		"A chat line when a guildie posts a craft request for something you can make." },
-	{ "Show offline guildies", function() return OnOff(S().showOffline) end,
-		function() S().showOffline = not S().showOffline; Changed() end,
-		"List crafters who are offline too (in grey), so you can mail them." },
 	{ header = "CraftPal" },
 	{ "Minimap button", function() return OnOff(not S().minimapHide) end,
 		function() S().minimapHide = not S().minimapHide; M.ApplyShown() end, ns.Kit.HideTip("CraftPal") },

@@ -41,5 +41,20 @@ ok(Kit.Trend(85, 100):find("falling"), "trend falling")
 ok(Kit.Trend(105, 100) == "", "steady says nothing")
 ok(Kit.Badge("best"):find("BiS"), "best badge")
 
+-- docked beside the character sheet: always your own stats, the sheet stays, closes with the sheet
+local sheet = MakeFrame(); sheet:Show()
+StatsPalFrame:Hide()
+StatsPal_ShowBeside(sheet)
+ok(StatsPalFrame:IsShown() and sheet:IsShown(), "docked: panel opens, sheet stays open")
+ok(StatsPalFrame._pt[2] == sheet, "docked: anchored to the sheet")
+StatsPal_ShowBeside(sheet)
+ok(not StatsPalFrame:IsShown(), "docked: second click closes it")
+StatsPal_ShowBeside(sheet)
+sheet:Hide()
+ok(not StatsPalFrame:IsShown(), "docked: closes with the sheet")
+sheet:Show()
+StatsPal_ShowBeside(sheet)
+ok(StatsPalFrame.desc and not tostring(StatsPalFrame.status._text or ""):find("Asking"), "docked: shows you, not a pending target")
+
 io.write(("%d passed, %d failed\n"):format(passes, fails))
 for _, l in ipairs(PRINTS) do io.write("print: " .. l .. "\n") end

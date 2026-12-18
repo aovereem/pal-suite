@@ -3,22 +3,29 @@
 -- left out, the same rules as the "What's next" tab.
 --   QuestPalAPI.ReadyGivers() -> { { name, title, mapID, x, y (0-100), quests = { { id, name, level } } } }
 --   QuestPalAPI.stamp()       -> a number that changes whenever the answer may have changed
---   QuestPalAPI.TurnInRoute() -> { stops = { { name, zone, mapID, x, y (0-100), turnIn = n, pickUp = n, leg = "how to get there" } }, seconds }
+--   QuestPalAPI.TurnInRoute() -> { stops = { { name, zone, mapID, x, y (0-100), turnIn = n, pickUp = n, leg = "how to get there",
+--                                  turnInIDs = {questID}, turnInNames = {name}, pickUpNames = {name} } }, seconds }
 --                                the "Turn-ins" tab's order (ready to hand in, pick-ups on the way)
 --   QuestPalAPI.Finisher(questID)  -> { name, zone, mapID, x, y (0-100) } where the quest is handed in, or nil
 --   QuestPalAPI.StartedByItem(itemID) -> questID of the quest this item starts, or nil
 --   QuestPalAPI.DungeonQuests(name)  -> for a dungeon/raid by name ("Wailing Caverns"), or nil if none left:
 --        { inLog = { {id, name} }, ready = { {id, name, giver, zone, mapID, x, y} }, locked = n, later = n }
 --   QuestPalAPI.RouteToGiver(questID) -> routes (MapPal) or pins the map at whoever gives the quest
+--   QuestPalAPI.ItemQuests(itemID) -> quests that ask you to bring this item, or nil if none:
+--        { keep = true if any is in your log or still to do, { id, name, status, text, repeatable } ... }
+--        status = Chain.Status (log/done/ready/repeatable/locked/level/skipped/notforme/...), text = what to show
 local _, ns = ...
 local stamp = 1
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "PLAYER_LEVEL_UP" }) do pcall(f.RegisterEvent, f, e) end
 f:SetScript("OnEvent", function() stamp = stamp + 1 end)
+-- settings that change which quests count (grey quests) bump it too, so MapPal redraws
+ns.BumpStamp = function() stamp = stamp + 1 end
 
 local byItem
 QuestPalAPI = {
-	version = 4,
+	version = 5,
+	ItemQuests = function(itemID) return ns.MobTips and ns.MobTips.ItemQuests(tonumber(itemID)) end,
 	DungeonQuests = function(name)
 		if not (ns.db and ns.Dungeons) then return nil end
 		for _, d in ipairs(ns.Dungeons.List()) do
@@ -66,7 +73,17 @@ QuestPalAPI = {
 		local out = { stops = {}, seconds = plan.seconds }
 		for i, st in ipairs(plan.stops or {}) do
 			out.stops[i] = { name = st.name, zone = st.zone, mapID = st.mapID, x = st.mx, y = st.my,
-				turnIn = #(st.turnIn or {}), pickUp = #(st.pickUp or {}), leg = plan.legs and plan.legs[i] and ns.Route.LegText(plan.legs[i], st) or nil }
+				turnIn = #(st.turnIn or {}), pickUp = #(st.pickUp or {}), leg = plan.legs and plan.legs[i] and ns.Route.LegText(plan.legs[i], st) or nil,
+				turnInIDs = {}, turnInNames = {}, pickUpNames = {} }
+			for _, id in ipairs(st.turnIn or {}) do
+				local q = ns.Chain.Get(id)
+				out.stops[i].turnInIDs[#out.stops[i].turnInIDs + 1] = id
+				out.stops[i].turnInNames[#out.stops[i].turnInNames + 1] = q and q.name or ("quest " .. id)
+			end
+			for _, id in ipairs(st.pickUp or {}) do
+				local q = ns.Chain.Get(id)
+				out.stops[i].pickUpNames[#out.stops[i].pickUpNames + 1] = q and q.name or ("quest " .. id)
+			end
 		end
 		return out
 	end,

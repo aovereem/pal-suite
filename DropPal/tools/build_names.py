@@ -1,6 +1,7 @@
 # Builds DropPal's ItemNames.lua: the names of every item DropPal knows a drop for, so the journal can
 # search items before the game has loaded them. Names: pfQuest (MIT) for classic items, EG Link's
 # item_hotfixes (CC BY 4.0) for Forever-only ones.
+# Then: python3 -I tools/game/apply_game_names.py tools/game/game_names.tsv ItemNames.lua (the game's own names win).
 # usage: python3 -I build_names.py <pfQuest dir> <eg-link-output-wowf dir> <Data.lua> <Enemies.lua> <out ItemNames.lua> <date>
 import sys, os, re, json, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -11,71 +11,24 @@ ns.Comm = C
 
 C.PREFIX = "CraftPal"
 local CHUNK = 200
-local BURST, REGEN = 6, 1.2 -- the client allows short bursts, then about one message a second
-
-local queue = {}
-local tokens = BURST
-local lastTick
-local status = { sent = 0, received = 0, peers = 0 }
-C.status = status
 
 local function Settings() return ns.db.settings end
 
-local function Diag(key, value)
-	if ns.db then ns.db.diag[key] = value end
-end
+-- Sent and heard through PalKit's Kit.Comm, the one way every Pal shares:
+-- guild only, queued, a few at once then about one a second, waits in combat.
+local net = ns.Kit.Comm.New({ prefix = C.PREFIX, channel = "GUILD",
+	onMessage = function(who, text, channel) U.Guard("reading guild messages", C.OnMessage, text, channel, who) end })
+C.net = net
+local status = net.status
+status.peers = 0
+C.status = status
 
--- ---------------------------------------------------------------- sending
-local function TrySend(m)
-	if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return "missing" end
-	if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return "wait" end
-	if m.channel == "GUILD" and not IsInGuild() then return "drop" end
-	local ok, res = pcall(C_ChatInfo.SendAddonMessage, C.PREFIX, m.text, m.channel, m.target)
-	if not ok then
-		Diag("lastSendError", tostring(res))
-		return "drop"
-	end
-	res = U.Clean(res)
-	-- older clients answer true/false, newer ones Enum.SendAddonMessageResult (0 = success)
-	if res == nil or res == true or res == 0 then
-		status.sent = status.sent + 1
-		status.lastSendOk = time()
-		return "ok"
-	end
-	Diag("lastSendCode", res)
-	status.lastSendCode = res
-	if res == 3 or res == 8 or res == false then return "wait" end -- throttled
-	return "drop"
-end
-
-local function Pump()
-	local now = GetTime()
-	if lastTick then tokens = math.min(BURST, tokens + (now - lastTick) / REGEN) end
-	lastTick = now
-	while queue[1] and tokens >= 1 do
-		local r = TrySend(queue[1])
-		if r == "wait" then
-			queue[1].tries = (queue[1].tries or 0) + 1
-			if queue[1].tries > 60 then table.remove(queue, 1) end
-			tokens = 0
-			return
-		end
-		table.remove(queue, 1)
-		tokens = tokens - 1
-	end
-end
-
-local function Send(text, channel, target)
-	queue[#queue + 1] = { text = text, channel = channel, target = target }
-	Pump()
-end
+local function Send(text) net:Send(text) end
 
 -- For the other modules: a message to the guild, a handler per first letter,
 -- and things to (re)send when we say hello or answer someone else's hello.
 local handlers, helloHooks = {}, {}
-function C.Send(text)
-	if IsInGuild() then Send(text, "GUILD") end
-end
+function C.Send(text) Send(text) end
 function C.On(kind, fn) handlers[kind] = fn end
 function C.OnHello(fn) helloHooks[#helloHooks + 1] = fn end
 local function RunHelloHooks()
@@ -91,7 +44,7 @@ local function SendVersion()
 	if not mine.hash then D.Publish() end
 	if not Settings().share or not IsInGuild() then return end
 	lastAnnounce = GetTime()
-	Send(("V:%s:%s"):format(mine.hash or "0", ns.VERSION), "GUILD")
+	Send(("V:%s:%s"):format(mine.hash or "0", ns.VERSION))
 end
 
 -- Our data changed: tell the guild (debounced).
@@ -109,7 +62,7 @@ end
 function C.Hello()
 	if not IsInGuild() then return end
 	SendVersion()
-	Send("W", "GUILD")
+	Send("W")
 	RunHelloHooks()
 	status.lastHello = time()
 end
@@ -123,7 +76,7 @@ local function SendDump()
 	lastDump.hash, lastDump.t = hash, now
 	local total = math.max(1, math.ceil(#payload / CHUNK))
 	for n = 1, total do
-		Send(("D:%s:%d:%d:%s"):format(hash, n, total, payload:sub((n - 1) * CHUNK + 1, n * CHUNK)), "GUILD")
+		Send(("D:%s:%d:%d:%s"):format(hash, n, total, payload:sub((n - 1) * CHUNK + 1, n * CHUNK)))
 	end
 end
 
@@ -143,7 +96,7 @@ local function OnVersion(who, hash)
 	-- wait a little: someone else may ask first, and the answer comes to the whole guild
 	U.After(1 + math.random() * 4, function()
 		if Wanted(who, hash) and not (incoming[who] and incoming[who].hash == hash) then
-			Send(("R:%s:%s"):format(who, hash), "GUILD")
+			Send(("R:%s:%s"):format(who, hash))
 		end
 	end)
 end
@@ -219,25 +172,8 @@ function C.OnMessage(text, channel, sender)
 end
 
 function C.Init()
-	if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
-		local ok, res = pcall(C_ChatInfo.RegisterAddonMessagePrefix, C.PREFIX)
-		Diag("prefix", ok and tostring(res) or ("error: " .. tostring(res)))
-	else
-		Diag("prefix", "no C_ChatInfo")
-	end
-	local f = CreateFrame("Frame")
-	f:RegisterEvent("CHAT_MSG_ADDON")
-	f:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
-		if U.Clean(prefix) ~= C.PREFIX then return end
-		U.Guard("reading guild messages", C.OnMessage, text, channel, sender)
-	end)
-	local acc = 0
-	f:SetScript("OnUpdate", function(_, elapsed)
-		acc = acc + elapsed
-		if acc < 0.25 then return end
-		acc = 0
-		if queue[1] then U.Guard("sending to the guild", Pump) end
-	end)
+	net:Init()
+	if ns.db then ns.db.diag.prefix = "Kit.Comm" end
 end
 
-function C.QueueLength() return #queue end
+function C.QueueLength() return net:Queued() end

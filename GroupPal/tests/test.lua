@@ -8,6 +8,21 @@ local function fire(e, ...) for _, f in ipairs(T.events[e]) do f.scripts.OnEvent
 local function joined(lines) local t = {}; for _, l in ipairs(lines) do t[#t + 1] = strip((l[1] or "") .. " | " .. (l[2] or "")) end; return table.concat(t, "\n") end
 
 fire("ADDON_LOADED", "GroupPal")
+-- the caches (prep checks 3 s, dungeon ranking 30 s): checked once here, then off so each test reads fresh
+do
+	local n, real = 0, NS.Prep.ChecksNow
+	NS.Prep.ChecksNow = function() n = n + 1; return real() end
+	NS.Prep.Dirty(); NS.Prep.Checks(); NS.Prep.Checks(); NS.Prep.Checks()
+	local m, realR = 0, NS.Dungeons.RankedNow
+	NS.Dungeons.RankedNow = function() m = m + 1; return realR() end
+	NS.Dungeons.Dirty(); NS.Dungeons.Ranked(); NS.Dungeons.Ranked()
+	NS.Dungeons.Dirty(); NS.Dungeons.Ranked()
+	out((n == 1 and m == 2 and "ok   " or "FAIL ") .. "prep checks and dungeon ranking are cached until something changes " .. n .. " " .. m)
+	if not (n == 1 and m == 2) then error("cache") end
+	NS.Prep.ChecksNow, NS.Dungeons.RankedNow = real, realR
+	NS.Prep.Checks = function() return NS.Prep.ChecksNow() end
+	NS.Dungeons.Ranked = function() return NS.Dungeons.RankedNow() end
+end
 ok(GroupPalDB.settings.rollHelp == true, "defaults filled")
 ok(GroupPalMinimapButton ~= nil, "minimap button made")
 
@@ -57,7 +72,10 @@ ok(strip(summary):find("3 things to sort"), "summary counts warnings")
 T.chestDur = 30
 T.instance = "Razorfen Kraul"
 txt = joined((NS.Window.PrepLines()))
-ok(txt:find("Razorfen Kraul is for levels 29%-38 %(you're 31%)"), "level range in the dungeon")
+ok(txt:find("Razorfen Kraul is tuned for level 24 %(you're 31%)"), "game's level for the dungeon: " .. txt:sub(1, 120))
+ok(NS.Data.Dungeon("Blackmaw Hold") and NS.Data.Dungeon("Blackmaw Hold").level == 55, "Forever's own dungeons are known")
+ok(NS.Data.Dungeon("Sunken Temple") == NS.Data.Dungeon("The Temple of Atal'Hakkar"), "game and zone names both work")
+ok(NS.Data.DungeonByMap(2970).name == "The Drowned City", "found by instance map id")
 ok(txt:find("Repair: Chest is at 30%%"), "repair warning")
 local warns = NS.Prep.Announce()
 ok(#warns == 4 and T.printed[#T.printed]:find("before you pull"), "chat warning on entering")
@@ -217,4 +235,164 @@ do
 	WarlockPalAPI, QuestPalAPI, NotePalAPI, MapPalAPI = nil, nil, nil, nil
 end
 
+
+-- Run coach (0.6.0): plan from MapPal's route + DropPal's creatures + what the party shares
+do
+	local C, SH = NS.Coach, NS.Share
+	GroupPalDB.settings.coach = true
+	T.sent = {}
+	C_ChatInfo = { RegisterAddonMessagePrefix = function() return true end,
+		SendAddonMessage = function(p, m, ch) T.sent[#T.sent + 1] = { p, m, ch } end }
+	SH.Init()
+	local oldGII, oldQL = GetInstanceInfo, C_QuestLog
+	T.instance = "The Deadmines"
+	GetInstanceInfo = function() return "The Deadmines", "party", 1, "", 5, 0, false, 36 end
+	local qlog = { { "The Deadmines", true }, { "The Defias Brotherhood", false, 166 }, { "The Barrens", true }, { "Some Barrens Quest", false, 870 } }
+	C_QuestLog = { GetNumQuestLogEntries = function() return #qlog end,
+		GetInfo = function(i) local q = qlog[i]; return { title = q[1], isHeader = q[2], questID = q[3] } end,
+		IsComplete = function() return false end,
+		GetTitleForQuestID = function(id) return ({ [166] = "The Defias Brotherhood", [214] = "Red Silk Bandanas" })[id] end,
+		GetQuestObjectives = function(id) if id == 166 then return { { text = "Head of Edwin VanCleef: 0/1", type = "item", finished = false } } end end }
+	T.items[105] = { "Head of Edwin VanCleef", 1, 1, 1, "", 0, 12, 0 }
+	T.grouped = true
+
+	-- alone (no MapPal, no DropPal): still a plan, says what adds the rest
+	local map, name, inside = C.Target()
+	ok(map == 36 and inside and name == "The Deadmines", "coaches the dungeon you're in")
+	local lines, summary = C.Lines()
+	local txt = joined(lines)
+	ok(txt:find("The Defias Brotherhood") and txt:find("Add MapPal"), "alone: your quests, says what adds the route")
+	local q = C.MyQuests(36)
+	ok(q[166] == false and q[870] == nil, "your quests: the one under the dungeon's header only")
+
+	DropPalAPI = { Dungeon = function(n)
+		if n ~= "The Deadmines" then return nil end
+		return {
+			{ id = 639, name = "Edwin VanCleef", named = true, rank = 1, spells = { { name = "Thrash" } }, drops = { { id = 100, pct = 15 }, { id = 101, pct = 20 }, { id = 102, pct = 0.5 } }, questDrops = { { id = 105, pct = 100 } } },
+			{ id = 644, name = "Rhahk'Zor", named = true, rank = 1, spells = { { name = "Rhahk'Zor Slam" } }, drops = { { id = 103, pct = 30 }, { id = 100, pct = -1 } } },
+			{ id = 1729, name = "Defias Evoker", rank = 1, spells = { { name = "Flamestrike" }, { name = "Polymorph" } }, drops = {} },
+			{ id = 4417, name = "Defias Taskmaster", rank = 0, spells = { { name = "Lesser Heal" } }, drops = {} },
+			{ id = 1732, name = "Defias Squallshaper", rank = 1, spells = { { name = "Frost Nova" } }, drops = {} },
+		} end, ShowEnemy = function(n) T.shown = n; return true end }
+	local pushed
+	MapPalAPI = {
+		DungeonRun = function(id) if id == 36 then return { id = 36, name = "The Deadmines", stops = {
+			{ name = "Rhahk'Zor", quests = {} }, { name = "Edwin VanCleef", quests = { "Loot Head of VanCleef (The Defias Brotherhood)" } } } } end end,
+		DungeonQuestIDs = function(id) return id == 36 and { [166] = true, [214] = true } or {} end,
+		SetGroupQuests = function(id, list) pushed = { id, list } end,
+		ShowDungeon = function(id) T.mapShown = id; return true end,
+	}
+	C.Changed()
+	-- a party member with GroupPal shares
+	fire("CHAT_MSG_ADDON", "GroupPalC", "Q1:36:+:166,214!", "PARTY", "Grukk-Forever")
+	fire("CHAT_MSG_ADDON", "GroupPalC", "U1:36:+:101*", "PARTY", "Grukk-Forever")
+	fire("CHAT_MSG_ADDON", "GroupPalC", "Q1:36:+:1", "PARTY", "Stranger-Forever")
+
+	ok(SH.members.Grukk and SH.members.Grukk.quests[214] == true and SH.members.Grukk.ups[101] == "bis", "Grukk's quests and best-in-slot drop read")
+	ok(SH.For(36).Stranger == nil, "someone not in the group is ignored")
+	ok(pushed and pushed[1] == 36 and pushed[2][166] and pushed[2][166].who == "Grukk" and pushed[2][214].complete, "party quests handed to MapPal's map")
+
+	local plan = C.Plan()
+	ok(#plan.stops == 2 and plan.stops[2].name == "Edwin VanCleef" and plan.haveMap, "route order from MapPal")
+	local vc = plan.stops[2]
+	local who = {}
+	for _, l in ipairs(vc.loot) do for _, w in ipairs(l.who) do who[l.id .. ":" .. w.name] = w.kind end end
+	ok(who["100:Me"] == "up", "Cloth Hood: upgrade for me (34 over my 20)")
+	ok(who["101:Grukk"] == "bis", "Mail Helm: best-in-slot for Grukk (he shared it)")
+	ok(who["100:Zul"] == "fits" and who["101:Kaz"] == nil, "no GroupPal: fits by class (priest cloth), shaman under 40 not mail")
+	ok(who["102:Me"] == nil, "drops under 1% left out")
+	local rz = plan.stops[1]
+	local unk
+	for _, l in ipairs(rz.loot) do if l.id == 100 then unk = l end end
+	ok(unk and unk.pct < 0, "drop seen with no chance yet is kept")
+	ok(strip(C.StopTip(rz)):find("chance unknown", 1, true), "its chance reads 'chance unknown'")
+	local keys = {}
+	for _, t in ipairs(plan.trash) do keys[#keys + 1] = t.danger.key end
+	ok(table.concat(keys, ",") == "cc,heal,aoe", "trash warnings by how much they matter: " .. table.concat(keys, ","))
+	ok(plan.trash[3].mobs[1] == "Defias Evoker" and plan.trash[3].mobs[2] == "Defias Squallshaper", "both area-damage mobs named")
+
+	lines, summary = C.Lines()
+	txt = joined(lines)
+	out(strip(summary)); out(txt)
+	local rows = {}
+	for _, l in ipairs(lines) do rows[#rows + 1] = strip(l[1]) end
+	ok(rows[1] == "Loot to go for" and rows[2]:find("^1 Gold Ring  Rhahk'Zor") and rows[3]:find("^2 Cloth Hood  Edwin VanCleef"), "loot ranked by upgrade: empty ring slot, then the hood")
+	local hood
+	for _, l in ipairs(lines) do if strip(l[1]):find("Cloth Hood") then hood = l end end
+	ok(strip(hood[2]) == "+14   15%" and strip(hood[4]):find("%+14 item level") and strip(hood[4]):find("From Edwin VanCleef %(boss 2%)"), "hood: best chance of its two bosses, size of upgrade on hover")
+	ok(txt:find("Grukk") and not txt:find("Mail Helm"), "Grukk's upgrades as icons, not names")
+	ok(txt:find("Head of Edwin VanCleef:  Edwin VanCleef %(boss 2%)"), "quest objective says where: the boss")
+	ok(txt:find("Grukk: 2 quests here"), "others' quests as a count")
+	ok(not txt:find("Watch out") and not txt:find("The route"), "no route or trash lists: just loot and quests")
+	ok(strip(summary):find("Shared by Grukk; no GroupPal: Zul, Kaz"), "says who shared")
+	T.shownItem = nil
+	DropPalAPI.ShowItem = function(id) T.shownItem = id; return true end
+	hood[3]()
+	ok(T.shownItem == 100, "click an item: its DropPal page")
+	for _, l in ipairs(lines) do if strip(l[1]) == "Open the dungeon map" then l[3]() end end
+	ok(T.mapShown == 36, "opens MapPal's dungeon map")
+
+	-- what we send: on a request, our quests and upgrades
+	T.sent = {}
+	fire("CHAT_MSG_ADDON", "GroupPalC", "H1:36", "PARTY", "Grukk-Forever")
+	local sent = {}
+	for _ = 1, 20 do if T.ticker then T.ticker() end end
+	for _, m in ipairs(T.sent) do sent[#sent + 1] = m[2] .. "@" .. m[3] end
+	ok(table.concat(sent, " ") == "Q1:36:+:166@INSTANCE_CHAT U1:36:+:100,103@INSTANCE_CHAT", "answers a request: " .. table.concat(sent, " "))
+	local big = {}
+	for i = 1, 60 do big[i] = tostring(100000 + i) end
+	local ch = SH.Chunks("U1:36:", big)
+	ok(#ch == 2 and #ch[1] <= 240 and ch[1]:find("^U1:36:%+:") and ch[2]:find("^U1:36:&:"), "long lists split into messages")
+
+	-- the note on entering
+	local nl = C.NoteLines(plan)
+	out(table.concat(nl, " / "))
+	local _, icons1 = nl[1]:gsub("|T", "")
+	ok(#nl == 2 and strip(nl[1]):find("^1 ") and icons1 >= 3 and strip(nl[1]):find("Grukk 1"), "note: quest count, your upgrade icons, Grukk's count " .. icons1)
+	local _, icons2 = nl[2]:gsub("|T", "")
+	ok(strip(nl[2]) == "Watch: " and icons2 == 3, "note: watch-out icons, no sentences")
+	ok(#strip(table.concat(nl, " ")) < 40, "note: few words")
+	T.timers = {}
+	C.OnEnter()
+	T.RunTimers()
+	ok(GroupPalNote:IsShown() and strip(GroupPalNote.title:GetText()):find("The Deadmines"), "note shows inside")
+	local oldOpen, opened = NS.Window.Open, nil
+	NS.Window.Open = function(t) opened = t end
+	GroupPalNote.scripts.OnClick(GroupPalNote)
+	NS.Window.Open = oldOpen
+	ok(opened == "run", "note click opens the run tab")
+
+	-- switched off: nothing sent, nothing read
+	GroupPalDB.settings.coach = false
+	T.sent = {}
+	fire("CHAT_MSG_ADDON", "GroupPalC", "H1:36", "PARTY", "Grukk-Forever")
+	ok(#T.sent == 0 and not SH.Ask(36), "off: no sharing")
+	GroupPalDB.settings.coach = true
+
+	-- outside: pick a dungeon to plan
+	T.instance = nil
+	GetInstanceInfo = function() return nil end
+	NS.db.coachMap = nil
+	lines, summary = C.Lines()
+	ok(summary:find("Pick a dungeon") and #lines > 5, "outside: pick a dungeon")
+	local picked
+	for _, l in ipairs(lines) do if strip(l[1]) == "The Deadmines" then picked = l end end
+	picked[3]()
+	map, name, inside = C.Target()
+	ok(map == 36 and not inside, "picked one to plan")
+	lines, summary = C.Lines()
+	ok(strip(summary):find("^Planning: The Deadmines"), "plans it outside")
+
+	NS.Window.Open("run")
+	ok(GroupPalFrame:IsShown() and GroupPalFrame.rows[1] and strip(GroupPalFrame.rows[1].left:GetText()):find("Planning") == nil, "Run tab paints in the window")
+	GroupPalFrame.scripts.OnMouseWheel(GroupPalFrame, -1)
+	ok((GroupPalFrame.offset or 0) >= 0, "mouse wheel scrolls without errors")
+	GroupPalFrame:Hide()
+	-- works alone again
+	DropPalAPI, MapPalAPI = nil, nil
+	lines = C.Lines()
+	ok(#lines > 0, "no other Pal: still draws")
+	GetInstanceInfo, C_QuestLog = oldGII, oldQL
+	T.grouped = false
+end
 out(fails == 0 and "ALL PASS" or (fails .. " FAILED"))

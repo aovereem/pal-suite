@@ -30,6 +30,12 @@ local function PinEnter(self)
 	local inst, px, py = Geo.Player()
 	local ti, tx, ty = Geo.World(e.mapID, e.x, e.y)
 	if inst and ti == inst then GameTooltip:AddLine(U.Yards(U.Dist(px, py, tx, ty)) .. " away", 0.7, 0.7, 0.7) end
+	if e.dungeons then
+		GameTooltip:AddLine("|cffffffffClick:|r open " .. (#e.dungeons > 1 and "one of these maps" or "its map"), 0.8, 0.8, 0.8)
+		GameTooltip:AddLine("|cffffffffRight-click:|r " .. (e.isTarget and "stop the route" or "route here"), 0.8, 0.8, 0.8)
+		GameTooltip:Show()
+		return
+	end
 	if e.isTarget then
 		GameTooltip:AddLine("|cffffffffLeft-click:|r stop the route", 0.8, 0.8, 0.8)
 	else
@@ -40,9 +46,46 @@ local function PinEnter(self)
 	GameTooltip:Show()
 end
 
+-- open MapPal's map of a dungeon from its entrance, beside the world map (which stays open; a player asked)
+function W.OpenDungeon(d)
+	local DM = ns.DungeonMap
+	if not (DM and DM.OpenAt) then return end
+	DM.OpenAt(d.id, d.preset)
+	if DM.DockBeside and WorldMapFrame then DM.DockBeside(WorldMapFrame) end
+end
+local pickMenus = {}
+local function PickDungeon(e, anchor)
+	if #e.dungeons == 1 then return W.OpenDungeon(e.dungeons[1]) end
+	local key = e.name .. #e.dungeons
+	local menu = pickMenus[key]
+	if not menu then
+		local items = { { header = "Open the map of" } }
+		for _, d in ipairs(e.dungeons) do
+			items[#items + 1] = { d.name, d.raid and function() return "|cff999999raid|r" end or nil, function()
+				local f = pickMenus[key].frame
+				if f then f:Hide() end
+				W.OpenDungeon(d)
+			end }
+		end
+		menu = ns.Kit.Menu({ name = "MapPalEntranceMenu" .. (#pickMenus + 1), title = e.name, width = 220, items = items })
+		pickMenus[key] = menu
+		pickMenus[#pickMenus + 1] = menu
+	end
+	menu:Toggle(anchor)
+	if menu.frame then menu.frame:SetFrameStrata("FULLSCREEN_DIALOG") end
+end
+
 local function PinClick(self, button)
 	local e = self.entry
 	if e.mark then return end
+	if e.dungeons then
+		GameTooltip:Hide()
+		if button == "RightButton" then
+			if e.isTarget then P.ClearTarget() else P.SetTarget(e.srcMap, e.srcX, e.srcY, e.name, e.tex) end
+			return W.Redraw()
+		end
+		return U.Guard("opening a dungeon map", PickDungeon, e, self)
+	end
 	if button == "RightButton" then
 		if e.pin then ns.Editor.Open(e.pin, self)
 		elseif e.layer then
@@ -90,6 +133,8 @@ local function PlacePin(e, size)
 	local scale = CanvasScale()
 	local s = (S().pinScale or 1) / scale
 	b:SetScale(s)
+	local plain = e.tex == U.PLAIN
+	if plain then size = 10 end
 	b:SetSize(size, size)
 	b:SetFrameLevel(overlay:GetFrameLevel() + (e.pin and 30 or e.isTarget and 40 or 10))
 	ns.SetIcon(b, e.tex)
@@ -102,7 +147,7 @@ local function PlacePin(e, size)
 	b.ring:ClearAllPoints()
 	b.ring:SetPoint("TOPLEFT", b, "CENTER", -15.5 * k, 14.5 * k)
 	b.glow:SetSize(size * 2.2, size * 2.2)
-	b.glow:SetShown(e.isTarget and true or false)
+	b.glow:SetShown(e.isTarget and not plain and true or false)
 	b:ClearAllPoints()
 	b:SetPoint("CENTER", canvas, "TOPLEFT", e.dx * canvas:GetWidth() / s, -e.dy * canvas:GetHeight() / s)
 	b:Show()
@@ -193,6 +238,8 @@ local function DrawDots(shown)
 			end
 		end
 	end
+	-- farming spot: every spawn of the mobs, the chosen spot ringed
+	if ns.Farm and ns.Farm.Draw then ns.Farm.Draw(shown, Dot, canvas:GetWidth(), canvas:GetHeight(), scale) end
 	-- the route
 	local nav = P.nav
 	if nav and nav.line and nav.inst then
@@ -260,7 +307,7 @@ function W.Redraw()
 	for _, e in ipairs(L.ForMap(shown)) do
 		e.mapID, e.dx, e.dy = shown, e.x, e.y
 		e.isTarget = tgt and tgt.mapID == shown and math.abs(tgt.x - e.x) < 1e-4 and math.abs(tgt.y - e.y) < 1e-4
-		PlacePin(e, e.quest and 13 or 12)
+		PlacePin(e, e.dungeons and 18 or e.quest and 13 or 12)
 	end
 
 	-- quest run stops still to come, numbered
@@ -305,7 +352,7 @@ function W.Redraw()
 	if tgt and not targetDrawn then
 		local x, y = OnThisMap(tgt.mapID, tgt.x, tgt.y, shown)
 		if x then
-			PlacePin({ tex = tgt.tex or "Interface\\Icons\\INV_Misc_Map_01", name = tgt.name, mapID = tgt.mapID, x = tgt.x, y = tgt.y,
+			PlacePin({ tex = U.TargetTex(tgt.tex), name = tgt.name, mapID = tgt.mapID, x = tgt.x, y = tgt.y,
 				dx = x, dy = y, isTarget = true }, 16)
 		end
 	end
@@ -544,10 +591,13 @@ function W.Init()
 	if canvas.HookScript then canvas:HookScript("OnSizeChanged", Later) end
 
 	-- clicks on the map: drop a pin (Alt+click, or after "Add pin")
-	if type(WorldMapFrame.AddCanvasClickHandler) == "function" then
-		WorldMapFrame:AddCanvasClickHandler(function(_, button) local ok, r = U.Guard("dropping a pin", TryDrop, button); return ok and r end, 100)
-	elseif WorldMapFrame.ScrollContainer then
+	-- 1.35.0: a hooked script, not AddCanvasClickHandler. The game calls canvas click handlers inside its own click
+	-- code, so the rest of that click (opening a zone, redrawing pins) ran as MapPal's and got blocked in combat
+	-- ("MapPal tried Frame:SetPassThroughButtons()"). A hook runs on its own, after the game is done.
+	if WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.HookScript then
 		WorldMapFrame.ScrollContainer:HookScript("OnMouseUp", function(_, button) U.Guard("dropping a pin", TryDrop, button) end)
+	elseif type(WorldMapFrame.AddCanvasClickHandler) == "function" then
+		WorldMapFrame:AddCanvasClickHandler(function(_, button) local ok, r = U.Guard("dropping a pin", TryDrop, button); return ok and r end, 100)
 	end
 	MakeButtons()
 

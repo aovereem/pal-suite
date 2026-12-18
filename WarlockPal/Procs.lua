@@ -71,13 +71,9 @@ ns.Shell:AddPage({
 	desc = "When Nightfall procs Shadow Trance, your next Shadow Bolt is instant. This makes sure you see it.",
 	build = function(f, ui)
 		local x, y = 8, -60
-		ui.Check(f, "Big icon while it's up", x, y, function() return db().icon end,
-			function(v) db().icon = v end, "A pulsing icon with the time left. Drag it (when unlocked) to move it.")
-		y = y - 26
-		ui.Check(f, "Text alert", x, y, function() return db().text end, function(v) db().text = v end)
-		y = y - 26
-		ui.Check(f, "Sound", x, y, function() return db().sound end, function(v) db().sound = v end,
-			"Needs Alert sounds on (General).")
+		ui.Check(f, "Shadow Trance alert", x, y, function() return db().icon end,
+			function(v) db().icon, db().text, db().sound = v, v, v end,
+			"A pulsing icon with the time left, a text alert, and a sound when Alert sounds is on (General). Drag the icon (when unlocked) to move it.")
 		y = y - 34
 		local test = ui.Button(f, "Show the icon", 120, function() M:Test() end)
 		test:SetPoint("TOPLEFT", x, y)

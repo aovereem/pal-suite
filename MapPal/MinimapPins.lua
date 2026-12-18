@@ -111,9 +111,11 @@ end
 M.View = View
 
 local function Place(b, x, y, tex, name, dist, glow)
+	local plain = tex == U.PLAIN
+	b:SetSize(plain and 9 or 14, plain and 9 or 14)
 	ns.SetIcon(b, tex)
 	b.name, b.dist = name, dist
-	b.glow:SetShown(glow and true or false)
+	b.glow:SetShown(glow and not plain and true or false)
 	b:ClearAllPoints()
 	b:SetPoint("CENTER", Minimap, "CENTER", x, y)
 	b:Show()
@@ -183,7 +185,7 @@ function M.Draw()
 		if inst == v.inst then
 			local x, y = v.at(wx, wy)
 			if not Inside(x, y, v.half) then x, y = ToEdge(x, y, v.half) end
-			Place(GetPin(), x, y, t.tex or "Interface\\Icons\\INV_Misc_Map_01", t.name, U.Dist(v.px, v.py, wx, wy), true)
+			Place(GetPin(), x, y, U.TargetTex(t.tex), t.name, U.Dist(v.px, v.py, wx, wy), true)
 		end
 	end
 end

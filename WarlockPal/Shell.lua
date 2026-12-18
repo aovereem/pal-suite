@@ -150,6 +150,26 @@ function ui.Check(parent, text, x, y, get, set, tip, noCombat)
 	return cb
 end
 
+-- An "Advanced settings" fold: a clickable line at (x, y) and a hidden frame over
+-- the whole page. Build the rarely-changed settings on the returned frame, with the
+-- page's own coordinates; they show only after a click. Returns frame, next y.
+function ui.Advanced(parent, x, y)
+	local adv = CreateFrame("Frame", nil, parent)
+	adv:SetAllPoints(parent)
+	adv:Hide()
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(220, 20)
+	b:SetPoint("TOPLEFT", x + 4, y)
+	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	fs:SetPoint("LEFT", 0, 0)
+	local function Paint() fs:SetText((adv:IsShown() and "- " or "+ ") .. "Advanced settings") end
+	b:SetScript("OnClick", function() adv:SetShown(not adv:IsShown()); Paint() end)
+	Tip(b, "Advanced settings", "Settings most people never change.")
+	Paint()
+	adv.button = b
+	return adv, y - 28
+end
+
 function ui.Button(parent, text, width, onClick)
 	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
 	b:SetSize(width, 22)

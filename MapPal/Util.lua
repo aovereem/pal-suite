@@ -73,8 +73,37 @@ end
 -- quest "!") are shown as they are. No masks: they came out garbled on Forever.
 -- Art that needs cropping to the picture (the ferry cursor has an arrow in its corner).
 U.ICON_COORDS = { [2150419] = { 0.2, 1, 0.3, 1 } }
+-- A route target with no icon of its own (Alt+click routes, map pins): a small
+-- plain dot in the route colour with a dark rim, not the big framed map icon.
+U.PLAIN = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+function U.TargetTex(tex)
+	if tex == nil or tex == "Interface\\Icons\\INV_Misc_Map_01" then return U.PLAIN end
+	return tex
+end
 function ns.SetIcon(b, tex)
 	local isIcon = type(tex) == "string" and tex:find("^Interface\\Icons\\") and true or false
+	local plain = tex == U.PLAIN
+	local rim = rawget(b, "plainRim")
+	if plain and not rim then
+		rim = b:CreateTexture(nil, "BORDER")
+		rim:SetTexture(U.PLAIN)
+		rim:SetPoint("CENTER")
+		b.plainRim = rim
+	end
+	if rim then
+		rim:SetShown(plain)
+		if plain then
+			local w = b:GetWidth() or 10
+			rim:SetSize(w * 1.5, w * 1.5)
+			rim:SetVertexColor(0, 0, 0, 0.9)
+		end
+	end
+	if plain then
+		local r, g, bl = U.RouteStyle(false)
+		b.icon:SetVertexColor(r, g, bl, 1)
+	else
+		b.icon:SetVertexColor(1, 1, 1, 1)
+	end
 	b.icon:SetTexture(tex) -- a path, or a file number (the game's own map art)
 	local c = U.ICON_COORDS[tex]
 	if isIcon then b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) elseif c then b.icon:SetTexCoord(c[1], c[2], c[3], c[4]) else b.icon:SetTexCoord(0, 1, 0, 1) end

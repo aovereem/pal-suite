@@ -269,6 +269,12 @@ ns.Shell:AddPage({
 	desc = "A button that glows when you or your Voidwalker get low. Alt-click it and the Voidwalker sacrifices itself to shield you. Works in combat.",
 	build = function(f, ui)
 		local x, y = 8, -60
+		ui.Check(f, "Big alert and sound when it lights up (in combat)", x, y, function() return db().alert end, function(v) db().alert = v end)
+		y = y - 32
+		local page = f
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		f = adv -- the rest is under the fold
 		ui.Check(f, "Light up when I'm low", x, y, function() return db().usePlayer end, function(v) db().usePlayer = v end)
 		y = y - 30
 		ui.Label(f, "I'm low under", "GameFontHighlight"):SetPoint("TOPLEFT", x + 30, y - 3)
@@ -287,10 +293,7 @@ ns.Shell:AddPage({
 		y = y - 34
 		ui.Check(f, "Show it faintly when nobody's low", x, y, function() return db().idle end, function(v) db().idle = v end,
 			"Off: the button is invisible until someone is low (it can still be Alt-clicked where it sits).")
-		y = y - 26
-		ui.Check(f, "Big alert and sound when it lights up (in combat)", x, y, function() return db().alert end, function(v) db().alert = v end)
 		y = y - 34
-
 		ui.Label(f, "Size", "GameFontHighlight"):SetPoint("TOPLEFT", x + 4, y - 3)
 		local size = ui.NumberBox(f, 36, function() return db().size or 44 end, function(v)
 			db().size = math.max(24, math.min(96, math.floor(v + 0.5)))
@@ -303,7 +306,7 @@ ns.Shell:AddPage({
 		local reset = ui.Button(f, "Reset position", 110, function() M:ResetPosition() end)
 		reset:SetPoint("LEFT", move, "RIGHT", 6, 0)
 		y = y - 36
-
+		f = page
 		ui.Note(f, "Shows only while your Voidwalker is out. Alt-click it to cast Sacrifice; a plain click does nothing. Shift-drag to move it.\n\n"
 			.. "Keybind: Esc > Options > Keybindings > AddOns > WarlockPal.", x, y, 440)
 	end,

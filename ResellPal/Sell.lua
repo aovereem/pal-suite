@@ -1,6 +1,7 @@
 -- Selling help at the auction house's Sell tab: when you put an item in, ResellPal
--- shows what to post it at, why, and a button that fills in that price. Nothing is
--- posted for you: you still press the game's own button.
+-- shows what to post it at and why. You type the price in and post with the game's own
+-- button (0.12.3: the old "Use this price" button wrote into the game's price box,
+-- which tainted the Sell tab, so it's gone).
 -- Also remembers what you paid for things bought here, so selling can warn you when
 -- a price is under your break-even.
 local _, ns = ...
@@ -31,7 +32,6 @@ local function Paint(h)
 	local r = ns.Window.SellRow(id, key, math.max(1, count), link)
 	if not (r and r.price) then
 		h.text:SetText("|cffffd100ResellPal:|r no sales on record yet, so no price to suggest.")
-		h.use:Hide()
 		h:Show()
 		return
 	end
@@ -44,15 +44,7 @@ local function Paint(h)
 		lines[#lines + 1] = (n.good and "|cff40ff40" or "|cffffa040") .. n.text .. "|r"
 	end
 	h.text:SetText(table.concat(lines, "\n"))
-	h.use:Show()
 	h:Show()
-end
-
-local function SetPrice(sf, copper)
-	local input = sf.PriceInput
-	if input and input.SetAmount then return pcall(input.SetAmount, input, copper) end
-	if sf.SetPrice then return pcall(sf.SetPrice, sf, copper) end
-	return false
 end
 
 local function Hint(sf)
@@ -67,22 +59,6 @@ local function Hint(sf)
 	h.text:SetWidth(300)
 	h.text:SetJustifyH("LEFT")
 	h.text:SetSpacing(2)
-	h.use = CreateFrame("Button", nil, h, "UIPanelButtonTemplate")
-	h.use:SetSize(150, 22)
-	h.use:SetText("Use this price")
-	h.use:SetPoint("TOPLEFT", h.text, "BOTTOMLEFT", 0, -6)
-	h.use:SetScript("OnClick", function()
-		if h.row and h.row.price and not SetPrice(sf, h.row.price) then
-			U.Print("couldn't fill in the price here: type " .. U.Money(h.row.price):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. " yourself")
-		end
-	end)
-	h.use:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText("Use this price", 1, 1, 1)
-		GameTooltip:AddLine("Fills in ResellPal's price. You still post with the game's own button.", nil, nil, nil, true)
-		if h.row then for _, n in ipairs(h.row.a.notes) do GameTooltip:AddLine((n.good and "+ " or "- ") .. n.text, n.good and 0.25 or 1, n.good and 1 or 0.63, 0.25, true) end end
-		GameTooltip:Show()
-	end)
-	h.use:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	-- listings arrive a moment after the item goes in: keep it current while shown
 	h:SetScript("OnUpdate", function(self, el)
 		self.t = (self.t or 0) + el

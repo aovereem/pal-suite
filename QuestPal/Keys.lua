@@ -11,7 +11,7 @@ ns.Keys = Keys
 local function S() return ns.db.settings end
 
 local button = CreateFrame("Button", "QuestPalToggleButton", UIParent)
-button:SetScript("OnClick", function() U.Guard("the QuestPal window", ns.Window.Toggle) end)
+button:SetScript("OnClick", function() U.Guard("the QuestPal window", ns.Window.Toggle, "log") end)
 
 local applied = {}   -- keys we've taken over, as a list
 local waiting = false

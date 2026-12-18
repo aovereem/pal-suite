@@ -1,4 +1,4 @@
--- StatsPal 0.7.0: your Statistics (the C window's Statistics tab: kills, deaths, gold...) and any player's, side by side.
+-- StatsPal 0.8.0: your Statistics (the C window's Statistics tab: kills, deaths, gold...) and any player's, side by side.
 -- Other players' stats come from the server the classic way: SetAchievementComparisonUnit -> INSPECT_ACHIEVEMENT_READY
 -- -> GetComparisonStatistic (verified on Forever 2026-11-29). Opens by itself beside the Inspect window.
 local ADDON, ns = ...
@@ -185,6 +185,11 @@ local function AskUnit(unit)
 end
 
 local function ShowMe()
+	if pending then   -- drop a comparison still on its way, so its answer can't replace your stats
+		pending = nil
+		Call(ClearAchievementComparisonUnit)
+		UnquietBlizzard()
+	end
 	ReadMine()
 	view.mode = "me"
 	SetStatus("")
@@ -607,6 +612,8 @@ local function Build()
 	return p
 end
 
+local dockHost   -- the window the panel is docked to (see StatsPal_ShowBeside), nil when it stands alone
+
 local function Open()
 	panel = panel or Build()
 	if #stats == 0 then ReadMine() end
@@ -618,6 +625,34 @@ local function Toggle()
 	if panel and panel:IsShown() then panel:Hide(); return end
 	if view.mode == "them" and not (view.unit and UnitExists(view.unit)) then view.mode = "me" end
 	if panel then panel:ClearAllPoints(); panel:SetPoint("CENTER") end
+	dockHost = nil
+	Open()
+end
+
+-- Docked beside another window (WarlockPal's character sheet, Statistics tab): always your own stats, placed
+-- against the host's right edge (left edge if there's no room on the right), and closed when the host closes.
+-- Called again while docked to the same host with your stats showing, it closes (the tab works as a toggle).
+function StatsPal_ShowBeside(host)
+	if not host then Toggle(); return end
+	if panel and panel:IsShown() and dockHost == host and view.mode == "me" then panel:Hide(); return end
+	panel = panel or Build()
+	ShowMe()
+	dockHost = host
+	if not host.statsPalDockHooked then
+		host.statsPalDockHooked = true
+		host:HookScript("OnHide", function(self)
+			if dockHost == self and panel and panel:IsShown() then panel:Hide() end
+		end)
+	end
+	panel:ClearAllPoints()
+	local right, screen = host:GetRight(), UIParent:GetRight()
+	local w = panel:GetWidth() * panel:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	if right and screen and right * host:GetEffectiveScale() / UIParent:GetEffectiveScale() + w > screen
+		and (host:GetLeft() or 0) * host:GetEffectiveScale() / UIParent:GetEffectiveScale() >= w then
+		panel:SetPoint("TOPRIGHT", host, "TOPLEFT", -4, 0)
+	else
+		panel:SetPoint("TOPLEFT", host, "TOPRIGHT", 4, 0)
+	end
 	Open()
 end
 
@@ -635,6 +670,7 @@ local function HookInspectFrame()
 			Open()
 			panel:ClearAllPoints()
 			panel:SetPoint("TOPLEFT", InspectFrame, "TOPRIGHT", 4, 0)
+			dockHost = nil
 			AskUnit(unit)
 		end)
 	end)

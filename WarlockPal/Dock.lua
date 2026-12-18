@@ -447,10 +447,10 @@ ns.Shell:AddPage({
 		y = y - 26
 		ui.Check(f, "Round orb with the buttons floating round it", x, y, function() return Style() == "ring" end,
 			function(v) db().style = v and "ring" or "panel"; M:Layout() end, "Off: rows of buttons in a box.", true)
-		y = y - 26
-		ui.Check(f, "Ring shows your shards (one dot each, red when low)", x + 16, y, function() return db().gauge ~= false end,
-			function(v) db().gauge = v; M:Gauge() end, nil, true)
-		y = y - 26
+		y = y - 32
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		f = adv -- the rest is under the fold
 		ui.Label(f, "Button size", "GameFontHighlight"):SetPoint("TOPLEFT", x + 20, y - 3)
 		local btnBox = ui.NumberBox(f, 40, function() return db().btn or 30 end, function(v)
 			db().btn = math.max(20, math.min(48, math.floor(v))); M:Layout()
@@ -460,13 +460,6 @@ ns.Shell:AddPage({
 		y = y - 30
 		ui.Check(f, "Dark panel behind them (box look)", x, y, function() return db().panel end,
 			function(v) db().panel = v; M:Layout() end, nil, true)
-		y = y - 26
-		ui.Check(f, "Text alerts just above the dock", x, y, function() return db().alerts end,
-			function(v) db().alerts = v; M:Layout() end, "Off: alerts show at the top middle of the screen.", true)
-		y = y - 26
-		ui.Check(f, "WarlockPal's own art (orb, rims, dial ring)", x, y, function() return ns.db.art ~= false end,
-			function(v) ns.db.art = v; ns:Print("the new art shows after a reload (General > Reload UI)") end,
-			"Off: plain circles. Changes after a reload (General > Reload UI).", true)
 		y = y - 34
 		ui.Label(f, "In the dock", "GameFontNormal"):SetPoint("TOPLEFT", x + 4, y)
 		y = y - 20

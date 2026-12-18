@@ -52,33 +52,26 @@ function Sh.Receive(text)
 	return n
 end
 
-local function Me()
-	local name, realm = UnitName and UnitName("player")
-	return name
-end
+-- Sent and heard through PalKit's Kit.Comm, the one way every Pal shares (guild only, queued, waits in combat).
+local net = ns.Kit.Comm.New({ prefix = PREFIX, channel = "GUILD", gap = EVERY, canSend = function() return On() end,
+	onMessage = function(_, text)
+		if S().shareRoads == false then return end
+		U.Guard("reading a guildmate's roads", function() Sh.Receive(text) end)
+	end })
+Sh.net = net
 
 local function Send()
-	if not On() then return end
+	if not On() or net:Queued() > 0 then return end
 	if not backlogDone then
 		backlogDone = true
 		ns.Roads.EachLink(Sh.Queue)
 	end
 	local msg = Sh.NextMessage()
-	if msg and C_ChatInfo and C_ChatInfo.SendAddonMessage then
-		pcall(C_ChatInfo.SendAddonMessage, PREFIX, msg, "GUILD")
-	end
+	if msg then net:Send(msg) end
 end
 
 function Sh.Init()
 	ns.Roads.OnNewLink = function(...) if S().shareRoads ~= false then Sh.Queue(...) end end
-	if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
-	local f = CreateFrame("Frame")
-	pcall(f.RegisterEvent, f, "CHAT_MSG_ADDON")
-	f:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
-		if prefix ~= PREFIX or channel ~= "GUILD" or S().shareRoads == false then return end
-		local who = sender and sender:match("^([^%-]+)") or sender
-		if who == Me() then return end
-		U.Guard("reading a guildmate's roads", function() Sh.Receive(text) end)
-	end)
+	net:Init()
 	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(EVERY, function() U.Guard("sharing roads", Send) end) end
 end

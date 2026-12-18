@@ -39,6 +39,15 @@ ok(GameTooltip.lines[1] == "Quest: Bloodscalp Tusks (3/10)", "tooltip names the 
 GetNumQuestLogEntries = function() return 0 end
 NS.Quests.Rebuild(); NS.Decor.Paint()
 ok(tusk.bagPalLayer.orphan.shown, "no quest needs it: red ?")
+-- with QuestPal: which quests use it and whether to keep it
+function GameTooltip:AddDoubleLine(a, b) self.lines[#self.lines + 1] = a .. " | " .. b end
+GameTooltip.lines = {}; GameTooltip:SetBagItem(0, 7)
+ok(GameTooltip.lines[1] == "Not an objective of any quest in your log.", "no QuestPal: old note")
+QuestPalAPI = { ItemQuests = function(id) return id == 5000 and { keep = false, { id = 1, name = "Bloodscalp Tusks", status = "done", text = "completed" } } or nil end }
+GameTooltip.lines = {}; GameTooltip:SetBagItem(0, 7)
+ok(GameTooltip.lines[1] == "For quest: Bloodscalp Tusks | completed", "QuestPal: quest and status: " .. tostring(GameTooltip.lines[1]))
+ok(GameTooltip.lines[2]:find("^Safe to destroy"), "QuestPal: safe to destroy")
+QuestPalAPI = nil
 
 -- vendor: locked sword covered, apple not
 MerchantFrame = T.New("MerchantFrame")
@@ -68,7 +77,8 @@ ok(NS.Decor.FreeText() == "5/16 free   |cffb48cffSoul bag 18/20|r", "free text: 
 BagPal_OnAddonCompartmentClick(nil, "RightButton")
 ok(BagPalMenu ~= nil and BagPalMenu:IsShown(), "settings menu opens on right-click")
 for _, r in ipairs(BagPalMenu.rows) do if r.label:GetText() ~= "Open / close bags" then r.scripts.OnClick() end end
-ok(#BagPalMenu.heads == 4, "menu has section headers")
+ok(#BagPalMenu.heads == 2, "menu has section headers")
+ok(BagPalMenuAdvanced ~= nil and #BagPalMenuAdvanced.rows == 2, "Advanced... opens the advanced menu")
 
 -- whole bank view: three purchased tabs shown at once
 Enum = { BankType = { Character = 0, Account = 2 } }

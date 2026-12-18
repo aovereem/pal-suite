@@ -1,7 +1,10 @@
--- The ResellPal window, in the game's own frame style, with three tabs at the bottom:
+-- The ResellPal window, in the game's own frame style, with tabs at the bottom:
 --   Flips       items that sell every day, listed under their usual price right now
 --   Gear deals  weapons and armor listed under what their exact suffix sells for
 --   Movers      how prices moved over a day, a week and about 3 weeks
+--   Sell        what's in your bags and what to post it at
+--   Farm, Run   the gold autopilot (Gold*.lua): what to farm for the most gold an
+--               hour, and what you really make (drawn by GoldPage.lua, not columns)
 -- Each deal carries a confidence: the chance it sells at break-even or better within
 -- about 2 days (see Flips.lua). Hover any row for the reasons in plain words.
 local _, ns = ...
@@ -71,6 +74,8 @@ local PAGES = {
 		},
 		sorts = { have = true, price = true, perDay = true, value = true },
 	},
+	{ key = "farm", tab = "Farm", custom = true, cols = {}, sorts = {}, blurb = "" },
+	{ key = "run", tab = "Run", custom = true, cols = {}, sorts = {}, blurb = "" },
 }
 local BY_KEY = {}
 for i, p in ipairs(PAGES) do
@@ -202,7 +207,7 @@ end
 -- One item's selling advice: also used by the hint at the auction house's Sell tab.
 function W.SellRow(id, key, count, link)
 	local cut = Set().cut
-	local vendor = select(11, U.GetItemInfo(link or id))
+	local vendor = select(11, U.Info(link or id, id))
 	local paid = ns.db.paid and ns.db.paid[id]
 	if key then
 		local v = F.Variant(key)
@@ -244,6 +249,7 @@ end
 
 function W.Build()
 	local key = Page().key
+	if Page().custom then return {} end
 	if key == "movers" then return W.BuildMovers() end
 	if key == "gear" then return W.BuildGear() end
 	if key == "sell" then return W.BuildSell() end
@@ -292,7 +298,7 @@ end
 
 local function VariantName(r)
 	local str = r.link or F.VariantString(r.key)
-	local name, _, quality = U.GetItemInfo(str or r.id)
+	local name, _, quality = U.Info(str or r.id, r.id)
 	if name then U.SavedName(r.key, name, quality) else name, quality = U.SavedName(r.key) end
 	if not name then
 		if str then PalTip.Ask(str) end -- once a minute at most: this list repaints every second
@@ -307,10 +313,16 @@ local function SearchAH(id)
 	if not id then return end
 	local name = U.GetItemInfo(id)
 	if not name then return end
-	local sb = AuctionHouseFrame and AuctionHouseFrame:IsShown() and AuctionHouseFrame.SearchBar
-	if not sb then U.Print("open the auction house to search for " .. name); return end
-	sb.SearchBox:SetText('"' .. name .. '"') -- quotes: exact name only
-	sb:StartSearch()
+	local ah = AuctionHouseFrame
+	if not (ah and ah:IsShown()) then U.Print("open the auction house to search for " .. name); return end
+	if ns.AHTab and ns.AHTab.docked then
+		-- the search bar lives on the Buy tab; the open chart stays, under the auction house
+		if ns.Chart and ns.Chart.Reanchor then ns.Chart.Reanchor(ah) end
+		ns.AHTab.ToBuy()
+	end
+	-- never fill in or start the game's search ourselves (it taints the auction house):
+	-- hand over the name, picked and ready to copy
+	if not (ns.AHTab and ns.AHTab.CopyName(name)) then U.Print("search the auction house for " .. name) end
 end
 
 W.SearchAH = SearchAH
@@ -470,6 +482,21 @@ local function Paint()
 	local page = Page()
 	frame.status:SetText(StatusText())
 	frame.blurb:SetText(page.blurb)
+	-- Farm and Run draw their own panel in the list area
+	local custom = page.custom and ns.Gold and ns.Gold.Page
+	frame.list:SetShown(not custom)
+	for _, b in ipairs(frame.listButtons) do b:SetShown(not custom) end
+	if custom then
+		frame.empty:Hide()
+		frame.raidOnly:Hide()
+		if frame.scroll then frame.scroll:Hide() end
+		U.Guard("the " .. page.tab .. " tab", ns.Gold.Page.Paint, frame, page.key, frame.goldForce)
+		frame.goldForce = nil
+		frame:SelectTab(page.key)
+		return
+	elseif ns.Gold and ns.Gold.Page then
+		ns.Gold.Page.Hide()
+	end
 	frame.empty:Set(EMPTY[page.key][1], EMPTY[page.key][2])
 	frame.empty:SetShown(#list == 0)
 	for i = 1, ROWS do
@@ -566,6 +593,7 @@ W.Refresh = function() if frame and frame:IsShown() then Paint() end end
 local function SetPage(key)
 	Set().page = key
 	offset = 0
+	if frame then frame.goldForce = true end
 	Layout()
 	W.Rebuild()
 end
@@ -735,6 +763,17 @@ local function Build()
 	local settings = Button(f, "Settings", 90, function(self) ns.Menu.Toggle(self) end,
 		"Filters, budget and how much to buy.")
 	settings:SetPoint("RIGHT", scan, "LEFT", -6, 0)
+	local kindItems = { { header = "Show in the list" } }
+	for _, k in ipairs(F.KINDS) do
+		kindItems[#kindItems + 1] = { k.label, function() return Kit.OnOff(Set().kinds[k.key]) end,
+			function() Set().kinds[k.key] = not Set().kinds[k.key] end }
+	end
+	local kindMenu = Kit.Menu({ name = "ResellPalKinds", title = "Item kinds", width = 300, items = kindItems,
+		after = function() offset = 0; W.Rebuild() end })
+	local kinds = Button(f, "Item kinds", 90, function(self) kindMenu:Toggle(self) end,
+		"Which kinds of item the flip list and Movers show: consumables, trade goods, recipes, gear...")
+	kinds:SetPoint("RIGHT", settings, "LEFT", -6, 0)
+	f.listButtons = { scan, settings, kinds }
 
 	f:SetScript("OnShow", function() U.Guard("building the list", W.Rebuild) end)
 	-- names and icons arrive a moment after the first look; status times tick on
@@ -748,12 +787,31 @@ local function Build()
 	return f
 end
 
+-- for AHTab.lua: the window, the pages, and switching page without opening it
+function W.Frame() frame = frame or Build(); return frame end
+function W.PageList()
+	local out = {}
+	for _, p in ipairs(PAGES) do
+		if not p.custom then out[#out + 1] = { key = p.key, tab = p.tab, blurb = p.blurb } end -- Farm and Run stay off the auction house
+	end
+	return out
+end
+function W.SetPage(key)
+	frame = frame or Build()
+	if BY_KEY[key] and key ~= Page().key then Set().page = key; offset = 0; Layout() end
+	W.Rebuild()
+end
+
 function W.Toggle()
+	local A = ns.AHTab
+	if A and A.docked then return A.ToBuy() end -- on the auction house: back to its Buy tab
+	if A and A.Open(Page().key) then return end -- auction house open: show it as a tab there
 	frame = frame or Build()
 	frame:SetShown(not frame:IsShown())
 end
 
 function W.Show(page)
+	if ns.AHTab and ns.AHTab.Open(page or Page().key) then return end
 	frame = frame or Build()
 	if page and BY_KEY[page] and page ~= Page().key then Set().page = page; offset = 0; Layout() end
 	if frame:IsShown() then W.Rebuild() else frame:Show() end

@@ -1,0 +1,386 @@
+# build 1.60.1.71427: ItemSparse Display_lang for DropPal items where the game's name differs from the old source or the old source had none
+2593	Flask of Stormwind Tawny
+2594	Flagon of Dwarven Honeymead
+2595	Jug of Badlands Bourbon
+2723	Bottle of Dalaran Noir
+2931	Deprecated Maiden's Anguish
+3382	Minor Troll's Blood Elixir
+3386	Potion of Poison Cleansing
+3394	Recipe: Potion of Poison Cleansing
+3811	Double-Stitched Cloak
+3825	Elixir of Lesser Fortitude
+3830	Recipe: Elixir of Lesser Fortitude
+3831	Recipe: Troll's Blood Elixir
+5022	Kodobane's Head
+6313	Corma's Heart
+6342	Formula: Enchant Chest - Minor Intellect
+6647	Bloated Bristle Whisker Catfish
+6788	Kolkar Hunter's Belt
+7725	Tabard of the Scarlet Crusade DEPRECATED
+7991	Plans: Mithril Plate Shoulders
+7995	Plans: Mithril Plate Bracers
+7996	Worn Fishing Hat
+8491	Cat Carrier (Black Tabby)
+9154	Draught of Detect Undead
+9297	Recipe: Draught of Dream Vision
+9750	Nomad Sash
+9752	Nomad Bands
+10592	Catseye Draught
+10822	Dark Whelpling
+12691	Pattern: Wildthorn Mail
+12703	Pattern: Storm Gauntlets
+12716	Pattern: Helm of the Great Chief
+12728	Pattern: Invulnerable Mail
+13172	Grimm's Premium Tobacco
+13307	Ezra Grimm's Postbox Key
+13364	Ezra Grimm's Advertisement
+13891	Bloated Whitescale Salmon
+13896	Dark Green Wedding Hanbok
+16022	Arcanite Dragonling
+16242	Formula: Enchant Chest - Major Intellect
+16248	Formula: Enchant Weapon - Unholy Weapon
+18228	Autographed Picture of Tigule
+18401	Nostro's Compendium of Dragon Slaying
+23064	Ring of the Dreamwalker
+208185	The Apothecary's Metaphysical Primer
+209845	Bewitchments and Glamours
+210177	Ataeric: On Arcane Curiosities
+211269	Primitive Drawing
+211780	Scroll: KWYJIBO
+211784	Scroll: WUBBA WUBBA
+211785	Scroll: CWAL
+211786	Scroll: CHAP BALK WELLES
+211787	Scroll: LOWER PING WHOMEVER
+211853	Scroll: VOCE WELL
+211854	Scroll: OMIT KESA
+211855	Scroll: STHENIC LUNATE
+213543	Scroll: UPDOG
+213544	Scroll: TOPAZ YORAK
+213545	Scroll: PEATCHY ATTAX
+213546	Scroll: SHOOBEEDOOP
+213547	Scroll: THAW WORDS
+216616	Compound Cage Key
+221359	Pristine Owlbeast Quill
+221360	Farraki Papyrus
+221361	Zukk'ash Resin
+246213	Sturdy Lumber
+246888	Humongous Crystal
+247001	Fel-Tainted Branch
+247805	Stolen Enchanting Supplies
+247834	Nibbled-On Book
+247839	Stolen Book
+247877	Rough Wolf Pelt
+247889	Untainted Soil
+247892	Verdant Leaves
+248001	Lost Book
+248682	Waylaid Crate: Apprentice Herbs
+248683	Waylaid Crate: Apprentice Ore
+248684	Waylaid Crate: Apprentice Textiles
+248685	Waylaid Crate: Apprentice Curiosities
+248686	Waylaid Crate: Journeyman Herbs
+248687	Waylaid Crate: Journeyman Ore
+248688	Waylaid Crate: Journeyman Textiles
+248689	Waylaid Crate: Journeyman Curiosities
+248690	Waylaid Crate: Earthly Expert Herbs
+248691	Waylaid Crate: Flowering Expert Herbs
+248692	Waylaid Crate: Expert Ore
+248693	Waylaid Crate: Expert Textiles
+248694	Waylaid Crate: Expert Curiosities
+248695	Waylaid Crate: Earthly Artisan Herbs
+248696	Waylaid Crate: Flowering Artisan Herbs
+248697	Waylaid Crate: Artisan Ore
+248698	Waylaid Crate: Artisan Textiles
+248699	Waylaid Crate: Artisan Curiosities
+248702	Waylaid Crate: Apprentice Fabrics
+248703	Waylaid Crate: Apprentice Ingots
+248704	Waylaid Crate: Apprentice Parts
+248705	Waylaid Crate: Journeyman Fabrics
+248707	Waylaid Crate: Journeyman Parts
+248708	Waylaid Crate: Expert Fabrics
+248709	Waylaid Crate: Expert Ingots
+248710	Waylaid Crate: Expert Parts
+248711	Waylaid Crate: Artisan Fabrics
+248712	Waylaid Crate: Artisan Ingots
+248713	Waylaid Crate: Artisan Parts
+249237	Greater Eternal Wand
+249391	Pyrite
+249399	Frilled Lichen
+249425	Bauxite
+249426	Pitchblende
+249695	Fel-Tainted Flesh
+249698	Feathered Charm Necklace
+249865	Peace Tea
+249881	Recipe: Root Tea
+250175	Recipe: Bat Hachee
+250182	Recipe: Bear Brisket
+250187	Recipe: Tasty Raptor Bites
+250188	Recipe: Breakfast Omelette
+250380	Recipe: Elixir of Minor Spirit
+250382	Recipe: Elixir of Spirit
+250483	Sterling Silver Boots
+250618	Bagh Nakh
+250773	Nordrassil Root Cap
+250775	Frayed Wire
+250937	Major Spellblasting Potion
+250982	Recipe: Minor Frenzy Potion
+251291	Heavy Thorium Bar
+251336	Plans: Sterling Silver Leggings
+251338	Plans: Sterling Silver Shoulders
+251392	Plans: Shining Mithril Breastplate
+251402	Plans: Justicar's Boots
+251403	Plans: Officer's Gloves
+251404	Plans: Sentinel's Gloves
+251406	Plans: Prefect's Gloves
+251441	Plans: Imperial Plate Gauntlets
+251457	Plans: Steel Spear
+251918	Scrawny Ursera Claw
+251924	Signet of Akir
+251925	Tattered Ursera Feather
+251927	Chipped Cirrusfly Stinger
+251928	Torn Insect Wing
+251930	Minor Essence of the Four Winds
+251931	Depleted Windstone
+251961	Arcane Mote
+252022	Galestrider Jerky
+252028	Fresh Gustberry Bread
+252030	Pungent Skycheddar
+252031	Crisp Spring Water
+252032	Red Delicious Stormapple
+252665	Head of Urs'anah
+252670	Prideclaw Pelt
+252671	Hoarder's Foot
+252760	Stolen Shen'dar Supplies
+252762	Pattern: Dark Leather Boots
+252763	Pattern: Murloc Scale Shoes
+252764	Pattern: Moonglow Boots
+252765	Pattern: Brawler's Leather Belt
+252767	Pattern: Defender's Leather Belt
+252802	Pattern: Stormrider's Leather Hood
+252820	Pattern: Brawler's Leather Legguards
+252846	Pattern: Skycaller's Leather Shoes
+252847	Pattern: Mender's Leather Shoes
+252866	Pattern: Blue Suede Gloves
+252868	Pattern: Skulker's Leather Gauntlets
+252869	Pattern: Warden's Leather Gauntlets
+252883	Pattern: Blue Suede Armor
+252890	Pattern: Blue Suede Hat
+252909	Pattern: Charged Scorpid Belt
+252927	Pattern: Charged Scorpid Bracers
+253341	Hyjal Owl Feather
+253591	Ripe Stormapple
+253595	Flutterfly Dust
+253596	Blood-Stained Bandit Mask
+253597	Lowlands Galestrider Tenderloin
+253902	Pattern: Filigreed Pristine Gown
+253908	Pattern: Filigreed Shadow Gown
+253910	Pattern: Filigreed Pearly Gown
+253912	Pattern: Filigreed Shining Gown
+253944	Pattern: Filigreed Shadow Leggings
+254042	Pattern: Fiery Cord
+254046	Pattern: Golden Cord
+254078	Pattern: Earthenweave Cord
+254100	Pattern: Fiery Gloves
+254102	Pattern: Black Gloves
+254378	Shriekling Talons
+254432	Carved Centaur Totem
+254548	Longshore Murloc Gill
+254676	Suspicious Industrial Supplies
+255007	Golem Isospring
+255010	Harvester Gyrostabilizer
+255154	Ruined Gyrostabilizer
+255658	Al'Aketh Windstone Charm
+255663	Windstone
+255723	Manual: Greater Healing Potion
+255728	Manual: Potent Anti-Venom
+255875	Necromantic Garb
+256036	Handful of Dirt
+256037	Grass Clippings
+257128	Zephyrseed
+257224	Cracked Windstone
+257226	Lesser Essence of the Four Winds
+257941	Windsong Crawler Meat
+257945	Pilfered Windstone
+258323	Missing Mail
+258530	Lucky Lure
+258771	Al'Aketh Cultist's Ear
+258772	Windstone Cluster
+260176	Untainted Seed
+260347	Tattered Journal
+260353	Barely Legible Journal Entry, Page VI
+260800	Shafety Sheep
+260801	EZ-Thro Fireproof Fuse
+260809	Tru-Trigger Frag Bomb
+260880	Air Construct Core
+260927	Rusted Construct Parts
+262357	Wind Hollow Essence
+262640	Feed Satchel
+262802	Moonveil Moss
+262818	Bear Berries
+263028	Enchanted Harpy Amulet
+263227	Thorn Seed
+263307	Shadowgale Pants
+263493	Hippogryph Down
+263972	Woodworker's Axe
+263992	Overseer's Keyring
+264229	Schematic: EZ-Thro Field Transporter: Gadgetzan
+265105	Lady's Tear Moss
+265140	Pristine Shriekling Feather
+265141	Bloody Heirloom
+265358	Stolen Ore
+265745	Twilight Missive
+265806	Riverweed
+265808	Sweetberry
+265821	Twilight Key
+266157	Jumbo Crawfish Shell
+266424	Twilight Page
+266425	Twilight Charm
+266427	Field Marshal's Log
+266433	Abandoned Belongings
+266888	Prized Lion Hide
+266897	Saw Blade
+267073	Twilight Finger Bone
+267091	Cultist Ear
+267266	Mudfin Murloc Head
+267289	Scarlet Dart Tuber
+267415	Stolen Blasting Powder
+267474	Galeswept Forestshroom
+268344	Saltwater Murloc Eye
+268345	Sand Crawler Meat
+268346	Eastsea Powder Keg
+268415	Commonplace Herb Seeds
+268416	Uncommon Herb Seeds
+268506	Lamora's Loot
+268548	Empty Powder Keg
+268632	Beast Entrails
+268664	Rotflesh Mushroom
+268796	Smuggled Goods
+268801	Bottle of Whispering Elixir
+268997	Wormwing Pinfeather
+269244	Calcified Excrement
+269246	Warped Metal Scrap
+269715	Savannah Lion Hide
+269719	Trapped Game
+269739	Bloody Tuft of Fur
+269920	Hyjal Owl Egg
+270305	Brinescale Trident
+270333	Voodoo-Infused Artifact
+270865	Titan Relic
+270866	Titan Relic
+271100	Thicket Raptor Meat
+271220	Ephemeral Essence
+271343	Note Scrap
+271350	Tortured Soul
+271431	Fresh Apple
+271432	Coyote Pelt
+271611	Cubic Draconia
+271650	Crawler Spittle
+271776	Glade Viper Venom
+271778	Intact Tallstrider Beak
+271793	Plains Buzzard Feather
+271823	Wildflower
+271877	Wood Bundle
+271892	Good Rock
+271893	Bad Rock
+272004	Marsh Gas Vial
+272017	Nefarion's Remit
+272018	Overseer's License
+273001	Gloomrise Toxin Sample
+273008	Fel-Slime Ooze
+273050	Blackmaw Pouch
+273087	Blueprint: Journeyman Campfire
+273092	Blueprint: Repair Bot
+273099	Blueprint: Spinning Wheel
+273115	Blueprint: Iron Oven
+273124	Blueprint: Loom
+273164	Tarnished Highfeather Bangle
+273181	Crystalline Silk
+273304	Prickly Pinecone
+273322	Watcher's Eye
+273815	Airy Windseeker's Shirt
+273883	Ca'zass's Head
+274028	Blood Red Bandana
+274029	Ornate Shackle Key
+274044	Twisted Fire Totem
+274045	Twisted Earth Totem
+274046	Twisted Water Totem
+274286	Durgen Dirgehammer's Head
+274287	Grand Hippogryph Feather
+274288	Oily Chimaera Hair
+274289	Dwarven Heirloom
+274396	Fel Ash Experimentation Notes
+274412	Fel-Slime Crystal
+274949	Scrap of Horde Heraldry
+274975	Rog'mar Supply Crate
+274979	Hyjal Silphium
+275437	Premier Silken Sash
+275443	Highly Toxic Strain
+275713	Raider's Bow
+275716	Raider's Battleaxe
+275717	Raider's Shield
+275718	Prickly Pear Fruit
+275720	Rough Lizard Hide
+275724	Hexed Pendant
+275851	Necrotic Crystal Fragment
+275891	Dwarven Skull
+275892	Short Stout
+275893	Searing Gourd
+275895	Fading Echo
+275927	Sun-Bleached Bone
+275958	Abandoned Supplies
+276100	Felhound Spike
+276158	Crystallized Shard
+276160	Mana Fragment
+276894	Ancient Gurubashi Idol
+277128	Bloodtalon Matriarch Eggs
+277135	Forgotten Loa Idol
+277278	Handful of Cattails
+277279	Speargrass Cuttings
+277331	Handful of Complicated Parts
+277653	Abandoned Training Weapon
+277661	Dull Storm Orb
+277665	Charged Thunder Lizard Organ
+277936	Glittering Sunstone
+277952	Smooth Boulder
+277953	Stolen Shipment
+277957	Primitive Key
+277958	Putrescent Bear Organs
+277959	Putrescent Wolf Organs
+278049	Excavation Tools
+278186	Brilliantly Polished Bangle
+278191	Desert Debris
+278201	Mirkweed Pods
+278225	Surgical Spidersilk
+278242	Duskbat Wing Membrane
+278243	Darkhound Hide
+278244	Vile Fin Murloc Skin
+278398	Excavation Tools
+279046	Cracked Crab Pincer
+279383	Stolen Freewind Supplies
+279469	Grimy Key
+279821	Khaz Modan Timber
+279822	Khaz Modan Iron
+279991	Dry Branch
+280087	Soft Nightsaber Pelt
+280319	Unruptured Stalker Gland
+280459	Crystal Infused Scale
+280839	Blackrock Supplies
+280841	Stolen Weapon
+280911	Spiked Collar
+281015	Scroll: DOST OREM
+281016	Scroll: FORGOT HOOF THUD
+281017	Scroll: KEEP CLEF FOCI
+281018	Scroll: RARE SERVICHI RADAR
+281241	Chillwind Chimaera Fur
+281242	Winterspring Owl Feather
+284845	Thicket Raptor Hide
+286008	Naga Spinefin
+286010	Broken Bone Trident
+286011	Banner Scrap
+286012	Orcish Dagger
+286204	Tomb Weed
+286205	Half-Eaten Fish
+286209	Shiny Junk
+286214	Duskweed Petal
+286215	Vial of Animal Blood
+286259	Faintly Glowing Bone
+287505	Tender Strider Meat

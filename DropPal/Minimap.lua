@@ -24,11 +24,12 @@ end
 
 local ITEMS = {
 	{ header = "Item tooltips" },
-	Switch("tip", "Drop info on tooltips", "Show who drops the item and the chance per kill. Off hides every line below."),
-	Switch("many", "   Always show top 4", "Show the 4 best sources. Off: just the best one, Shift for the rest.", false),
-	Switch("shiftHint", "   Mention in the Shift line", "Name DropPal's hidden drops in the grey \"Hold Shift\" line at the bottom of the tooltip."),
-	Switch("world", "   World drops", "Gear any creature in a level range can drop: show the range and chance per kill."),
-	Switch("quest", "   Quest-only drops", "Sources that only drop the item while you are on its quest, marked \"quest\"."),
+	Switch("tip", "Drop info on tooltips", "Show who drops the item and the chance per kill. Hold Shift for more sources."),
+	{ header = "Guild" },
+	{ "Share with my guild", function() return OnOff(S().guildShare ~= false) end,
+		function() S().guildShare = S().guildShare == false; if ns.GuildLoot and S().guildShare then ns.GuildLoot.Publish() end end,
+		"Guildies who run DropPal get what you loot in Forever's own dungeons, and you get theirs. Added up, it gives real drop chances where DropPal only knows an item was seen dropping. Off: you still get theirs." },
+	{ advanced = true },
 	{ header = "DropPal" },
 	{ "Minimap button", function() return OnOff(not S().minimapHide) end,
 		function() S().minimapHide = not S().minimapHide; M.ApplyShown() end, ns.Kit.HideTip("DropPal") },

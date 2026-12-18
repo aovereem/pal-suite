@@ -196,10 +196,11 @@ function M.CostsMana(id)
 	local fn = (C_Spell and C_Spell.GetSpellPowerCost) or GetSpellPowerCost
 	if not fn then return nil end
 	local ok, costs = pcall(fn, id)
-	if not ok or type(costs) ~= "table" or C.IsSecret(costs) then return nil end
+	costs = ok and C.Copy(costs)
+	if not costs then return nil end
 	local mana = false
 	for _, c in ipairs(costs) do
-		local kind, cost = c.type, c.cost or c.minCost
+		local kind, cost = C.Field(c, "type"), C.Field(c, "cost") or C.Field(c, "minCost")
 		if not C.IsSecret(kind, cost) and kind == MANA and type(cost) == "number" and cost > 0 then mana = true end
 	end
 	costCache[id] = mana
@@ -616,39 +617,26 @@ ns.Shell:AddPage({
 	desc = "On your mana bar: a gold line shows the five-second rule (no Spirit regen until it empties), and a spark sweeps across once per server regen tick. While drinking, green seconds count down to the next tick.",
 	build = function(f, ui)
 		local x, y = 8, -60
-		ui.Check(f, "Show mana ticks", x, y, function() return db().show ~= false end, function(v) db().show = v end)
+		ui.Check(f, "Show mana ticks", x, y, function() return db().show ~= false end, function(v) db().show = v end,
+			"Gold five-second rule and the next-tick spark on your mana bar, a countdown and flash while drinking, and +mana numbers by your character. Hidden when your mana is full.")
 		y = y - 26
+		ui.Check(f, "Only in combat", x, y, function() return db().combat end, function(v) db().combat = v end)
+		y = y - 32
+		local adv
+		adv, y = ui.Advanced(f, x, y)
+		f = adv -- the rest is under the fold
 		ui.Check(f, "Attach to my mana bar", x, y, function() return db().stick ~= false end,
 			function(v) db().stick = v; M:Place() end,
 			"Off: it gets its own spot you can drag (when frames are unlocked).", true)
 		y = y - 26
-		ui.Check(f, "Five-second rule (gold)", x, y, function() return db().fsr ~= false end, function(v) db().fsr = v end,
-			"Drains over 5 seconds after a mana spell. Regen starts when it's empty.")
-		y = y - 26
-		ui.Check(f, "Next tick (spark)", x, y, function() return db().spark ~= false end, function(v) db().spark = v end,
-			"Reaches the end of the bar as each regen tick lands.")
-		y = y - 26
-		ui.Check(f, "Countdown to the next tick while drinking", x, y, function() return db().count ~= false end, function(v) db().count = v end,
-			"Seconds to the next tick while you drink, so you can stand up right after it.")
-		y = y - 26
-		ui.Check(f, "Flash the bar as each tick lands while drinking", x, y, function() return db().flash ~= false end, function(v) db().flash = v end)
-		y = y - 26
 		ui.Check(f, "Countdown at other times too", x, y, function() return db().countAlways end, function(v) db().countAlways = v end)
-		y = y - 26
-		ui.Check(f, "Hide when my mana is full", x, y, function() return db().hideFull ~= false end, function(v) db().hideFull = v end)
-		y = y - 26
-		ui.Check(f, "Only in combat", x, y, function() return db().combat end, function(v) db().combat = v end)
 		y = y - 26
 		ui.Check(f, "Sound when the five-second rule ends", x, y, function() return db().sound end, function(v) db().sound = v end,
 			"Needs Alert sounds on (General).")
-		y = y - 30
-		ui.Check(f, "Floating +mana numbers by my character", x, y, function() return db().float ~= false end,
-			function(v) db().float = v end,
-			"Each regen tick pops up as \"+45 Mana\", like your heal and damage numbers. Only works while the game lets addons read your mana.")
 		y = y - 26
-		ui.Check(f, "Use my own text instead of the game's combat text", x + 20, y, function() return db().floatWhere == "own" end,
+		ui.Check(f, "Use my own text instead of the game's combat text", x, y, function() return db().floatWhere == "own" end,
 			function(v) db().floatWhere = v and "own" or nil end,
-			"On: WarlockPal shows the number at a spot you can move. Off: it uses the game's scrolling combat text, if that's on.")
+			"For the +mana numbers. On: WarlockPal shows the number at a spot you can move. Off: it uses the game's scrolling combat text, if that's on.")
 		y = y - 30
 		local place = ui.Button(f, "Move the number", 150, function() M:PlaceFloat() end)
 		place:SetPoint("TOPLEFT", x + 160, y)
