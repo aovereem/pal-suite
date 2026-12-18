@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: GroupPal
+## Category: Pals
 ## Notes: Help for groups and dungeons: your party's roles and missing buffs, advice on every loot roll, and a prep check that comes to you: a note at vendors when your gear or bags are low, when you join a party, and at dungeon entrances. A Dungeons tab ranks dungeons for you. Works alone; CashPal adds auction prices to loot rolls, WarlockPal adds your best-in-slot upgrades per dungeon, QuestPal its quests, NotePal and MapPal take a run to your list or route you to the door.
 ## Version: 0.3.2
 ## OptionalDeps: CashPal, WarlockPal, QuestPal, NotePal, MapPal

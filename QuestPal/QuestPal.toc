@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: QuestPal
+## Category: Pals
 ## Notes: Available quests by zone with their quest givers, completed quests, and where each quest chain leads. Works alone; NotePal can hold your turn-in route.
 ## Version: 1.14.1
 ## OptionalDeps: NotePal
